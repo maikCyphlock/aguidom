@@ -1,0 +1,84 @@
+import { NextResponse } from "next/server";
+import { contactSchema } from "@/lib/contact-schema";
+import {
+  EmailConfigError,
+  sendContactConfirmationEmail,
+  sendContactEmail,
+} from "@/lib/email";
+
+export const runtime = "nodejs";
+
+export async function POST(request: Request) {
+  let rawBody: unknown;
+
+  try {
+    rawBody = await request.json();
+  } catch {
+    return NextResponse.json(
+      { ok: false, error: "Solicitud inválida." },
+      { status: 400 },
+    );
+  }
+
+  const parsed = contactSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    const fieldErrors = parsed.error.flatten().fieldErrors;
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Por favor revisa los campos del formulario.",
+        fieldErrors,
+      },
+      { status: 400 },
+    );
+  }
+
+  // Honeypot anti-spam: responder éxito sin enviar correo si fue rellenado.
+  if (parsed.data.website && parsed.data.website.trim().length > 0) {
+    return NextResponse.json({
+      ok: true,
+      message: "Mensaje enviado correctamente.",
+    });
+  }
+
+  try {
+    await sendContactEmail(parsed.data);
+
+    try {
+      await sendContactConfirmationEmail(parsed.data);
+    } catch (confirmError) {
+      // No fallar la solicitud principal si falla el acuse de recibo al usuario.
+      console.warn(
+        "[api/contact] No se pudo enviar la confirmación al usuario:",
+        confirmError,
+      );
+    }
+
+    return NextResponse.json({
+      ok: true,
+      message: "Mensaje enviado correctamente. Te responderemos pronto.",
+    });
+  } catch (error) {
+    if (error instanceof EmailConfigError) {
+      console.error("[api/contact] SMTP no configurado:", error.message);
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "El servicio de correo aún no está configurado en el servidor.",
+        },
+        { status: 503 },
+      );
+    }
+
+    console.error("[api/contact] Error enviando correo:", error);
+    return NextResponse.json(
+      {
+        ok: false,
+        error:
+          "No pudimos enviar tu mensaje en este momento. Intenta de nuevo o escríbenos por WhatsApp.",
+      },
+      { status: 500 },
+    );
+  }
+}

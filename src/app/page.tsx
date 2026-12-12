@@ -6,6 +6,7 @@ import Athletes from "@/components/Athletes";
 import Training from "@/components/Plans";
 import Pricing from "@/components/Pricing";
 import InstagramSection from "@/components/instagramClient";
+import { ContactForm } from "@/components/ContactForm";
 import { Sponsor } from "@/components/Sponsor";
 import { Footer } from "@/components/Footer";
 
@@ -31,6 +32,7 @@ export default function Home() {
         <Training />
         <Pricing />
         <InstagramSection />
+        <ContactForm />
         <Sponsor />
       </main>
       <Footer />

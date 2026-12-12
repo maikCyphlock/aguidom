@@ -10,7 +10,7 @@ export const WHATSAPP_URL =
   "https://wa.me/584269599721?text=" +
   encodeURIComponent("Hola, quiero información para inscribirme en el Club Aguidom.");
 
-export const EMAIL = "info@aguidom.me";
+export const EMAIL = "team@aguidom.com";
 
 export const ADDRESS = "Estadio José Antonio Páez, Acarigua, Portuguesa, Venezuela";
 export const MAP_EMBED =

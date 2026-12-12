@@ -9,6 +9,7 @@ const links = [
   { name: "Precios", href: "/#precios" },
   { name: "Noticias", href: "/blog" },
   { name: "Eventos", href: "/events" },
+  { name: "Contacto", href: "/#contacto" },
 ];
 
 export const Footer = () => {
