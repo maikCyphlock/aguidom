@@ -39,7 +39,8 @@ export const contactSchema = z.object({
     .trim()
     .min(10, "Cuéntanos un poco más (mínimo 10 caracteres).")
     .max(2000, "El mensaje no puede superar los 2000 caracteres."),
-  website: z.string().optional().default(""),
+  website: z.string().max(200).optional().default(""),
+  turnstileToken: z.string().max(2048).optional().default(""),
 });
 
 export type ContactPayload = z.infer<typeof contactSchema>;

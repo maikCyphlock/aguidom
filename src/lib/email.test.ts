@@ -5,7 +5,9 @@ import {
   EmailConfigError,
   escapeHtml,
   getSmtpConfig,
+  sanitizeHeaderValue,
   sendContactConfirmationEmail,
+  sendContactEmail,
   sendEmail,
 } from "./email";
 
@@ -97,6 +99,36 @@ describe("sendEmail and sendContactConfirmationEmail", () => {
     );
   });
 
+  it("strips CR/LF characters from email header values", async () => {
+    expect(sanitizeHeaderValue("Ana\r\nBcc: evil@attacker.com")).toBe(
+      "Ana Bcc: evil@attacker.com",
+    );
+
+    const sendMail = mock(async (opts: Record<string, unknown>) => ({
+      accepted: [opts.to],
+      messageId: "<contact@aguidom.com>",
+    }));
+    nodemailer.createTransport = mock(() => ({ sendMail })) as unknown as typeof nodemailer.createTransport;
+
+    await sendContactEmail({
+      name: "Ana\r\nInjected",
+      email: "ana@ejemplo.com",
+      phone: "",
+      subject: "inscripcion",
+      message: "Quiero probar entrenamiento de fondo.",
+      website: "",
+      turnstileToken: "",
+    });
+
+    const callArg = sendMail.mock.calls[0][0] as Record<string, unknown>;
+    expect(String(callArg.subject)).not.toContain("\r");
+    expect(String(callArg.subject)).not.toContain("\n");
+    expect(callArg.replyTo).toEqual({
+      name: "Ana Injected",
+      address: "ana@ejemplo.com",
+    });
+  });
+
   it("sends generic email to arbitrary recipient with default replyTo", async () => {
     const sendMail = mock(async (opts: Record<string, unknown>) => ({
       accepted: [opts.to],
@@ -131,6 +163,7 @@ describe("sendEmail and sendContactConfirmationEmail", () => {
       subject: "inscripcion",
       message: "Quiero probar entrenamiento de fondo.",
       website: "",
+      turnstileToken: "",
     });
 
     expect(sendMail).toHaveBeenCalledTimes(1);

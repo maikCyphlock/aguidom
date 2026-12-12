@@ -14,8 +14,12 @@ export type SendEmailOptions = {
   subject: string;
   text: string;
   html?: string;
-  replyTo?: string;
+  replyTo?: string | { name: string; address: string };
 };
+
+export function sanitizeHeaderValue(value: string): string {
+  return value.replace(/[\r\n]+/g, " ").replace(/\s{2,}/g, " ").trim();
+}
 
 export function escapeHtml(value: string): string {
   return value
@@ -74,7 +78,7 @@ export async function sendEmail(options: SendEmailOptions) {
     from: config.from,
     to: options.to,
     replyTo: options.replyTo ?? config.to,
-    subject: options.subject,
+    subject: sanitizeHeaderValue(options.subject),
     text: options.text,
     html: options.html,
   });
@@ -83,7 +87,8 @@ export async function sendEmail(options: SendEmailOptions) {
 export async function sendContactEmail(payload: ContactPayload) {
   const config = getSmtpConfig();
   const subjectLabel = getSubjectLabel(payload.subject);
-  const mailSubject = `[Web Aguidom] ${subjectLabel} — ${payload.name}`;
+  const safeName = sanitizeHeaderValue(payload.name);
+  const mailSubject = `[Web Aguidom] ${subjectLabel} — ${safeName}`;
 
   const text = [
     "Nuevo mensaje desde el sitio web de Club Aguidom",
@@ -135,7 +140,7 @@ export async function sendContactEmail(payload: ContactPayload) {
 
   return sendEmail({
     to: config.to,
-    replyTo: `${payload.name} <${payload.email}>`,
+    replyTo: { name: safeName, address: payload.email },
     subject: mailSubject,
     text,
     html,

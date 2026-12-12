@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -42,11 +42,117 @@ const INITIAL_VALUES: FormValues = {
   website: "",
 };
 
+const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
+const TURNSTILE_SCRIPT_ID = "cf-turnstile-script";
+
+type TurnstileApi = {
+  render: (
+    container: HTMLElement,
+    options: {
+      sitekey: string;
+      theme?: "light" | "dark" | "auto";
+      language?: string;
+      callback?: (token: string) => void;
+      "expired-callback"?: () => void;
+      "error-callback"?: () => void;
+    },
+  ) => string;
+  reset: (widgetId?: string) => void;
+  remove: (widgetId?: string) => void;
+};
+
+declare global {
+  interface Window {
+    turnstile?: TurnstileApi;
+  }
+}
+
 export function ContactForm() {
   const [values, setValues] = useState<FormValues>(INITIAL_VALUES);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const [serverMessage, setServerMessage] = useState<string>("");
+  const [turnstileToken, setTurnstileToken] = useState<string>("");
+  const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
+  const turnstileWidgetIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!TURNSTILE_SITE_KEY) return;
+
+    let cancelled = false;
+
+    const renderWidget = () => {
+      if (
+        cancelled ||
+        !turnstileContainerRef.current ||
+        !window.turnstile ||
+        turnstileWidgetIdRef.current
+      ) {
+        return;
+      }
+
+      turnstileWidgetIdRef.current = window.turnstile.render(
+        turnstileContainerRef.current,
+        {
+          sitekey: TURNSTILE_SITE_KEY,
+          theme: "dark",
+          language: "es",
+          callback: (token: string) => {
+            setTurnstileToken(token);
+          },
+          "expired-callback": () => {
+            setTurnstileToken("");
+          },
+          "error-callback": () => {
+            setTurnstileToken("");
+          },
+        },
+      );
+    };
+
+    if (window.turnstile) {
+      renderWidget();
+    } else {
+      let script = document.getElementById(
+        TURNSTILE_SCRIPT_ID,
+      ) as HTMLScriptElement | null;
+
+      if (!script) {
+        script = document.createElement("script");
+        script.id = TURNSTILE_SCRIPT_ID;
+        script.src =
+          "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+        script.async = true;
+        script.defer = true;
+        document.head.appendChild(script);
+      }
+
+      script.addEventListener("load", renderWidget);
+      return () => {
+        cancelled = true;
+        script?.removeEventListener("load", renderWidget);
+        if (turnstileWidgetIdRef.current && window.turnstile) {
+          window.turnstile.remove(turnstileWidgetIdRef.current);
+          turnstileWidgetIdRef.current = null;
+        }
+      };
+    }
+
+    return () => {
+      cancelled = true;
+      if (turnstileWidgetIdRef.current && window.turnstile) {
+        window.turnstile.remove(turnstileWidgetIdRef.current);
+        turnstileWidgetIdRef.current = null;
+      }
+    };
+  }, []);
+
+  function resetTurnstile() {
+    setTurnstileToken("");
+    if (turnstileWidgetIdRef.current && window.turnstile) {
+      window.turnstile.reset(turnstileWidgetIdRef.current);
+    }
+  }
 
   function updateField<K extends keyof FormValues>(key: K, value: FormValues[K]) {
     setValues((prev) => ({ ...prev, [key]: value }));
@@ -63,11 +169,22 @@ export function ContactForm() {
     event.preventDefault();
     setServerMessage("");
 
-    const parsed = contactSchema.safeParse(values);
+    const parsed = contactSchema.safeParse({
+      ...values,
+      turnstileToken,
+    });
     if (!parsed.success) {
       setFieldErrors(parsed.error.flatten().fieldErrors);
       setStatus("error");
       setServerMessage("Revisa los campos marcados antes de enviar.");
+      return;
+    }
+
+    if (TURNSTILE_SITE_KEY && !turnstileToken) {
+      setStatus("error");
+      setServerMessage(
+        "Completa la verificación de seguridad de Cloudflare antes de enviar.",
+      );
       return;
     }
 
@@ -91,6 +208,7 @@ export function ContactForm() {
         setServerMessage(
           data.error || "No pudimos enviar tu mensaje. Intenta nuevamente.",
         );
+        resetTurnstile();
         return;
       }
 
@@ -99,11 +217,13 @@ export function ContactForm() {
         data.message || "Mensaje enviado correctamente. Te responderemos pronto.",
       );
       setValues(INITIAL_VALUES);
+      resetTurnstile();
     } catch {
       setStatus("error");
       setServerMessage(
         "Error de conexión al enviar el mensaje. Intenta de nuevo o escríbenos por WhatsApp.",
       );
+      resetTurnstile();
     }
   }
 
@@ -310,6 +430,12 @@ export function ContactForm() {
                     <p className="text-xs text-red-400">{fieldErrors.message[0]}</p>
                   )}
                 </div>
+
+                {TURNSTILE_SITE_KEY && (
+                  <div className="pt-1">
+                    <div ref={turnstileContainerRef} className="min-h-[65px]" />
+                  </div>
+                )}
 
                 {status === "success" && serverMessage && (
                   <div

@@ -5,10 +5,37 @@ import {
   sendContactConfirmationEmail,
   sendContactEmail,
 } from "@/lib/email";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { isTurnstileEnabled, verifyTurnstileToken } from "@/lib/turnstile";
 
 export const runtime = "nodejs";
 
+const CONTACT_RATE_LIMIT = 5;
+const CONTACT_RATE_WINDOW_MS = 10 * 60 * 1000; // 10 minutos
+
 export async function POST(request: Request) {
+  const clientIp = getClientIp(request);
+  const rateLimit = checkRateLimit(`contact:${clientIp}`, {
+    limit: CONTACT_RATE_LIMIT,
+    windowMs: CONTACT_RATE_WINDOW_MS,
+  });
+
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error:
+          "Has enviado demasiados mensajes en poco tiempo. Espera unos minutos e intenta nuevamente.",
+      },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(rateLimit.retryAfterSeconds),
+        },
+      },
+    );
+  }
+
   let rawBody: unknown;
 
   try {
@@ -39,6 +66,24 @@ export async function POST(request: Request) {
       ok: true,
       message: "Mensaje enviado correctamente.",
     });
+  }
+
+  if (isTurnstileEnabled()) {
+    const verification = await verifyTurnstileToken(
+      parsed.data.turnstileToken,
+      clientIp,
+    );
+
+    if (!verification.ok) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "No pudimos verificar que eres humano. Completa la verificación de seguridad e intenta nuevamente.",
+        },
+        { status: 400 },
+      );
+    }
   }
 
   try {
