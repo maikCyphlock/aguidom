@@ -2,18 +2,20 @@
 
 import { createContext, type FormEvent, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { type Backend, type Data, ask, connect, loadAll } from "./api";
+import { syncRates } from "@/components/payments/rates";
 import Athletes from "./Athletes";
 import Payments from "./Payments";
 import SettingsView from "./Settings";
 import { Input, Notice, Tabs } from "./ui";
+import { reviewMessage } from "./whatsapp";
 
 type Undo = { label: string; run: () => Promise<unknown> };
 type Admin = {
   db: Backend;
   data: Data;
   busy: boolean;
-  /** Ejecuta un cambio, recarga los datos y avisa. Devuelve si salió bien. */
-  act: (work: () => Promise<unknown>, done: string, undo?: Undo) => Promise<boolean>;
+  /** Ejecuta un cambio, recarga los datos y avisa. Devuelve si salió bien. `reviewed` es el pago del que se puede avisar a la familia. */
+  act: (work: () => Promise<unknown>, done: string, undo?: Undo, reviewed?: string) => Promise<boolean>;
 };
 
 const Context = createContext<Admin | null>(null);
@@ -102,7 +104,7 @@ function Login({ db, onDone }: { db: Backend; onDone: () => Promise<void> }) {
 }
 
 type View = "review" | "history" | "athletes" | "settings";
-type Toast = { text: string; undo?: Undo; tone?: "danger" };
+type Toast = { text: string; undo?: Undo; reviewed?: string; tone?: "danger" };
 
 function Panel({ db, onSignOut }: { db: Backend; onSignOut: () => void }) {
   const [data, setData] = useState<Data | null>(null);
@@ -123,7 +125,9 @@ function Panel({ db, onSignOut }: { db: Backend; onSignOut: () => void }) {
 
   useEffect(() => {
     void reload();
-    const onFocus = () => { if (document.visibilityState === "visible" && !working.current) void reload(); };
+    const freshen = async () => { if (await syncRates()) await reload(); };
+    void freshen();
+    const onFocus = () => { if (document.visibilityState === "visible" && !working.current) { void reload(); void freshen(); } };
     document.addEventListener("visibilitychange", onFocus);
     return () => document.removeEventListener("visibilitychange", onFocus);
   }, [reload]);
@@ -134,14 +138,14 @@ function Panel({ db, onSignOut }: { db: Backend; onSignOut: () => void }) {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  const act = useCallback<Admin["act"]>(async (work, done, undo) => {
+  const act = useCallback<Admin["act"]>(async (work, done, undo, reviewed) => {
     if (working.current) return false;
     working.current = true;
     setBusy(true);
     try {
       await work();
       await reload();
-      setToast({ text: done, undo });
+      setToast({ text: done, undo, reviewed });
       return true;
     } catch (error) {
       setToast({ text: (error as Error).message, tone: "danger" });
@@ -153,6 +157,8 @@ function Panel({ db, onSignOut }: { db: Backend; onSignOut: () => void }) {
   }, [reload]);
 
   const count = data?.pending.length ?? 0;
+  const reviewed = toast?.reviewed && data?.history.find((p) => p.id === toast.reviewed);
+  const message = data && reviewed ? reviewMessage(data, reviewed) : null;
   return (
     <div className="adm">
       <header className="adm-bar">
@@ -184,6 +190,7 @@ function Panel({ db, onSignOut }: { db: Backend; onSignOut: () => void }) {
           {toast && (
             <div className="ag-toast">
               {toast.text}
+              {message && <a className="ag-button" href={message} target="_blank" rel="noopener">Avisar</a>}
               {toast.undo && <button className="ag-button" disabled={busy} onClick={() => act(toast.undo!.run, "Listo, quedó como antes")}>{toast.undo.label}</button>}
               {!toast.undo && <button className="ag-button" onClick={() => setToast(null)}>Cerrar</button>}
             </div>

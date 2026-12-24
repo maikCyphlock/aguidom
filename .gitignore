@@ -49,3 +49,6 @@ next-env.d.ts
 
 .secrets/
 /amplify.local.json
+
+# lector de comprobantes, se copia al instalar
+/public/ocr/

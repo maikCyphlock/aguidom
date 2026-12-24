@@ -10,6 +10,9 @@ const PATHS = {
   alert: "M12 7.5v5.5M12 16.5v.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
   back: "m14.5 5-7 7 7 7",
   plus: "M12 5v14M5 12h14",
+  next: "m9.5 5 7 7-7 7",
+  up: "M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3",
+  clip: "m20 11.5-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.4 3.4 0 0 1 4.8 4.8l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8",
 };
 export type IconName = keyof typeof PATHS;
 
@@ -71,8 +74,8 @@ export const Select = ({ label, hint, children, ...props }: SelectProps) => (
   <Field label={label} hint={hint}>{(a) => <select className="ag-field__input" {...a} {...props}>{children}</select>}</Field>
 );
 
-export const Check = ({ label, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label: string }) => (
-  <label className="ag-choice"><input type="checkbox" {...props} />{label}</label>
+export const Switch = ({ label, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label: string }) => (
+  <label className="adm-switch"><span>{label}</span><input type="checkbox" role="switch" {...props} /></label>
 );
 
 /** Se monta abierto y avisa al cerrarse, también con Escape. */
