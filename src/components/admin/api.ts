@@ -18,6 +18,8 @@ export type Subscription = {
   plan_name: string;
   status: "active" | "paused" | "cancelled";
   next_due_on: string;
+  /** Solo en pausa: fecha que mantiene el saldo de antes de pausar. */
+  resume_due_on: string | null;
   list_amount: number;
   discount_amount: number;
   amount_due: number;
