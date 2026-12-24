@@ -128,3 +128,28 @@ select set_subscription_status(:'ana', 'active', club_today() + 3);
 select pg_temp.eq('reactivar no cobra la pausa', (select next_due_on from subscriptions where id = :'ana'), club_today() + 3);
 select pg_temp.eq('queda auditoría', (select count(*) > 5 from audit_log where actor = auth.uid()), true);
 reset role;
+
+-- Portal: el enlace personal es la única llave
+select id as enlace from access_links where representative_id = '10000000-0000-0000-0000-000000000001' and revoked_at is null \gset
+select count(*) as auditados from audit_log where table_name = 'access_links' \gset
+set request.uid = '';
+set role anon;
+select portal_view(:'enlace') as vista \gset
+select pg_temp.eq('el portal muestra solo su familia', (select string_agg(s->>'athlete_name', ',') from jsonb_array_elements(:'vista'::jsonb->'subscriptions') s), 'Ana,Beto');
+select pg_temp.eq('el portal muestra sus pagos', jsonb_array_length(:'vista'::jsonb->'payments') > 0, true);
+select pg_temp.eq('un enlace inventado no muestra nada', portal_view(gen_random_uuid()), null::jsonb);
+select pg_temp.fails('un enlace inventado no envía', format('select portal_submit(gen_random_uuid(), ''[]'', %L, 15, ''USD'', current_date)', :'movil'), 'ya no funciona');
+select pg_temp.fails('un enlace no paga por otra familia', format('select portal_submit(%L, %L, %L, 15, ''USD'', current_date - 1, ''9'', ''image/jpeg'', ''AAAA'')',
+  :'enlace', json_build_array(json_build_object('subscription_id', :'caro')), :'movil'), 'no es de este');
+select pg_temp.fails('anon no lee los enlaces', 'select * from access_links', 'permission denied');
+select pg_temp.fails('anon no cambia enlaces', 'select renew_access_link(gen_random_uuid())', 'permission denied');
+reset role;
+select pg_temp.eq('abrir el portal no llena la auditoría', (select count(*) from audit_log where table_name = 'access_links'), :'auditados'::bigint);
+
+set request.uid = '00000000-0000-0000-0000-00000000000a';
+set role authenticated;
+select renew_access_link('10000000-0000-0000-0000-000000000001') as nuevo \gset
+set role anon;
+select pg_temp.eq('el enlace anulado deja de abrir', portal_view(:'enlace'), null::jsonb);
+select pg_temp.eq('el enlace nuevo abre', portal_view(:'nuevo') is not null, true);
+reset role;

@@ -13,9 +13,10 @@ export const shortDate = (iso: string) =>
 export const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 864e5);
 
-/** Acepta "15,50" y "15.50". Devuelve NaN si no es un número. */
+/** Acepta "15,50", "15.50", "5.400" y "5.400,50". Devuelve NaN si no es un número. */
 export const parseAmount = (text: string) => {
-  const clean = text.trim().replace(",", ".");
+  // Un punto seguido de tres cifras separa miles, como se escribe en Venezuela.
+  const clean = text.trim().replace(/^\d{1,3}(\.\d{3})+(?=,|$)/, (n) => n.replace(/\./g, "")).replace(",", ".");
   return clean === "" ? NaN : Number(clean);
 };
 

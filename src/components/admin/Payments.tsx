@@ -5,6 +5,7 @@ import { useAdmin } from "./AdminApp";
 import { type Payment, ask, loadReceipt } from "./api";
 import { daysBetween, matches, money, shortDate } from "./format";
 import { Avatar, Dialog, DialogActions, Empty, Icon, Input, Notice, PaymentBadge } from "./ui";
+import { WhatsApp, reviewMessage } from "./whatsapp";
 
 /** Nombres de los atletas que cubre un pago y de quien lo hizo. */
 function usePeople() {
@@ -153,14 +154,17 @@ function Detail({ payment: p, onBack }: { payment: Payment; onBack: () => void }
         <div className="adm-actions adm-actions--fill">
           <button className="ag-button ag-button--danger" disabled={busy} onClick={() => setRejecting(true)}>Rechazar</button>
           <button className="ag-button ag-button--primary" disabled={busy} onClick={() => act(
-            () => ask(db.rpc("approve_payment", { p_payment_id: p.id })), "Pago aprobado", { label: "Deshacer", run: reopen },
+            () => ask(db.rpc("approve_payment", { p_payment_id: p.id })), "Pago aprobado", { label: "Deshacer", run: reopen }, p.id,
           )}>Aprobar</button>
         </div>
       ) : (
-        <div className="adm-actions"><button className="ag-button" disabled={busy} onClick={() => act(reopen, "El pago volvió a revisión")}>Volver a revisar</button></div>
+        <div className="adm-actions">
+          <WhatsApp href={reviewMessage(data, p)}>Avisar por WhatsApp</WhatsApp>
+          <button className="ag-button" disabled={busy} onClick={() => act(reopen, "El pago volvió a revisión")}>Volver a revisar</button>
+        </div>
       )}
       {rejecting && <Reject onClose={() => setRejecting(false)} onReject={(reason) => act(
-        () => ask(db.rpc("reject_payment", { p_payment_id: p.id, p_reason: reason })), "Pago rechazado", { label: "Deshacer", run: reopen },
+        () => ask(db.rpc("reject_payment", { p_payment_id: p.id, p_reason: reason })), "Pago rechazado", { label: "Deshacer", run: reopen }, p.id,
       )} />}
     </section>
   );

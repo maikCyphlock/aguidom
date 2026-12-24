@@ -88,6 +88,9 @@ export type Settings = {
   due_soon_days: number;
 };
 
+/** Enlace vigente del portal de un representante. */
+export type AccessLink = { id: string; representative_id: string; last_used_at: string | null };
+
 export type Data = {
   today: string;
   subscriptions: Subscription[];
@@ -100,6 +103,7 @@ export type Data = {
   reasons: { id: string; label: string; active: boolean }[];
   templates: { key: string; body: string }[];
   settings: Settings;
+  links: AccessLink[];
 };
 
 type Result = PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>;
@@ -120,7 +124,7 @@ const ITEMS = "*, payment_items(subscription_id, periods, amount_due, discount_a
 const HISTORY_LIMIT = 200;
 
 export async function loadAll(db: Backend): Promise<Data> {
-  const [today, subscriptions, pending, queue, history, discounts, plans, methods, reasons, templates, settings] =
+  const [today, subscriptions, pending, queue, history, discounts, plans, methods, reasons, templates, settings, links] =
     await Promise.all([
       ask<string>(db.rpc("club_today")),
       ask<Subscription[]>(db.from("subscription_overview").select("*").order("next_due_on")),
@@ -135,9 +139,10 @@ export async function loadAll(db: Backend): Promise<Data> {
       ask<Data["reasons"]>(db.from("rejection_reasons").select("*").order("label")),
       ask<Data["templates"]>(db.from("message_templates").select("key, body").order("key")),
       ask<Settings>(db.from("settings").select("*").single()),
+      ask<AccessLink[]>(db.from("access_links").select("id, representative_id, last_used_at").is("revoked_at", null)),
     ]);
   return {
-    today, subscriptions, pending, history, discounts, plans, methods, reasons, templates, settings,
+    today, subscriptions, pending, history, discounts, plans, methods, reasons, templates, settings, links,
     repeated: new Set(queue.map((row) => row.id)),
   };
 }

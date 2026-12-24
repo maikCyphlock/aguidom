@@ -6,9 +6,10 @@ import { type Subscription, ask } from "./api";
 import { matches, money, parseAmount, shortDate } from "./format";
 import { prepareReceipt } from "./receipt";
 import { Avatar, BillingBadge, Dialog, DialogActions, Empty, Icon, Input, Notice, Select } from "./ui";
+import { WhatsApp, linkMessage, portalUrl, reminderMessage } from "./whatsapp";
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
-type DialogName = "edit" | "discount" | "payment" | "resume" | "cancel" | "renew";
+type DialogName = "edit" | "discount" | "payment" | "resume" | "cancel" | "renew" | "link";
 
 export default function Athletes() {
   const { data } = useAdmin();
@@ -63,6 +64,8 @@ function Detail({ sub, onBack }: { sub: Subscription; onBack: () => void }) {
   const close = () => setDialog(null);
   const discounts = data.discounts.filter((d) => d.subscription_id === sub.id);
   const live = sub.status !== "cancelled";
+  const link = data.links.find((l) => l.representative_id === sub.representative_id);
+  const due = ["due_soon", "grace", "overdue"].includes(sub.billing_state) && !sub.has_pending_payment;
 
   return (
     <section className="adm-card" aria-label={sub.athlete_name}>
@@ -107,6 +110,26 @@ function Detail({ sub, onBack }: { sub: Subscription; onBack: () => void }) {
             </ul>
           )}
         </>
+      )}
+      {link && (
+        <>
+          <h3 className="adm-section">Portal de {sub.representative_name}</h3>
+          <p className="adm-muted">{link.last_used_at
+            ? `Abrió su enlace por última vez el ${new Date(link.last_used_at).toLocaleDateString("es-VE", { day: "numeric", month: "long" })}.`
+            : "Todavía no ha abierto su enlace."} Quien tenga el enlace puede ver sus pagos y subir comprobantes.</p>
+          <div className="adm-actions">
+            {due && <WhatsApp href={reminderMessage(data, sub)}>Recordar el pago</WhatsApp>}
+            <WhatsApp href={linkMessage(data, sub)}>Enviar enlace</WhatsApp>
+            <a className="ag-button" href={portalUrl(link)} target="_blank" rel="noopener">Ver su portal</a>
+            <button className="ag-button" onClick={() => setDialog("link")}>Cambiar enlace</button>
+          </div>
+        </>
+      )}
+      {dialog === "link" && (
+        <ActionDialog title={`¿Cambiar el enlace de ${sub.representative_name}?`} submit="Cambiar" done="Enlace cambiado. Envíale el nuevo." onClose={close}
+          work={() => ask(db.rpc("renew_access_link", { p_representative_id: sub.representative_id }))}>
+          <p className="ag-dialog__text">El enlace actual deja de funcionar enseguida. Sirve si llegó a manos de otra persona.</p>
+        </ActionDialog>
       )}
       {dialog === "edit" && <EditPeople sub={sub} onClose={close} />}
       {dialog === "discount" && <AddDiscount sub={sub} onClose={close} />}

@@ -41,4 +41,5 @@ textarea.ag-field__input { min-block-size: 5.5rem; resize: vertical; }
 }
 .adm-toast[popover] { inline-size: auto; block-size: auto; margin: 0; padding: 0; border: 0; background: none; overflow: visible; }
 .adm-toast:not(:popover-open) { display: none; }
+a.ag-button { text-decoration: none; }
 .ag-widget__number { color: hsl(var(--foreground)); }
