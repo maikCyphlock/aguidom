@@ -120,6 +120,7 @@ select pg_temp.eq('aprobar mueve un mes', (select next_due_on from subscriptions
   add_months) from (select (:'antes'::date + interval '1 month')::date as add_months) t;
 select pg_temp.fails('no se aprueba dos veces', format('select approve_payment(%L)', :'pago'), 'ya fue revisado');
 select reopen_payment(:'pago');
+select pg_temp.eq('reabrir usa la tasa corregida', (select exchange_rate from payments where id = :'pago'), 100.0000);
 select pg_temp.eq('deshacer devuelve el pago a la cola', (select status from payments where id = :'pago'), 'pending'::payment_status);
 select pg_temp.eq('deshacer devuelve la fecha', (select next_due_on from subscriptions where id = :'ana'), :'antes'::date);
 
