@@ -1,0 +1,118 @@
+\set ON_ERROR_STOP on
+\set QUIET on
+
+create function pg_temp.eq(label text, got anyelement, want anyelement) returns void language plpgsql as $$
+begin
+  if got is distinct from want then raise exception 'FALLA %: % en vez de %', label, got, want; end if;
+  raise notice 'ok  %', label;
+end $$;
+create function pg_temp.fails(label text, q text, pattern text) returns void language plpgsql as $$
+begin
+  begin execute q;
+  exception when others then
+    if sqlerrm !~* pattern then raise exception 'FALLA %: error inesperado: %', label, sqlerrm; end if;
+    raise notice 'ok  %', label; return;
+  end;
+  raise exception 'FALLA %: debió dar error', label;
+end $$;
+
+insert into auth.users values ('00000000-0000-0000-0000-00000000000a'), ('00000000-0000-0000-0000-00000000000b');
+insert into admins values ('00000000-0000-0000-0000-00000000000a');
+insert into representatives (id, full_name, phone) values
+  ('10000000-0000-0000-0000-000000000001', 'Rep Uno', '1'), ('10000000-0000-0000-0000-000000000002', 'Rep Dos', '2');
+insert into athletes (id, representative_id, full_name) values
+  ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'Ana'),
+  ('20000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'Beto'),
+  ('20000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000002', 'Caro');
+select id as movil from payment_methods where name = 'Pago móvil' \gset
+select id as efectivo from payment_methods where name = 'Efectivo' \gset
+select id as plan from plans \gset
+
+-- Fechas
+select pg_temp.eq('31 ene + 1 = 28 feb', add_periods('2026-01-31', 1, 31), '2026-02-28'::date);
+select pg_temp.eq('28 feb + 1 vuelve al 31', add_periods('2026-02-28', 1, 31), '2026-03-31'::date);
+select pg_temp.eq('cambio de año', add_periods('2026-12-15', 1, 15), '2027-01-15'::date);
+
+-- Administrador
+set request.uid = '00000000-0000-0000-0000-00000000000a';
+set role authenticated;
+select create_subscription('20000000-0000-0000-0000-000000000001', :'plan', club_today() - 10) as ana \gset
+select create_subscription('20000000-0000-0000-0000-000000000002', :'plan', club_today()) as beto \gset
+select create_subscription('20000000-0000-0000-0000-000000000003', :'plan', club_today() + 20) as caro \gset
+select pg_temp.fails('una suscripción abierta por atleta',
+  format('select create_subscription(%L, %L, current_date)', '20000000-0000-0000-0000-000000000001', :'plan'), 'subscriptions_one_open');
+select pg_temp.eq('vencida', (select billing_state from subscription_overview where id = :'ana'), 'overdue');
+select pg_temp.eq('por vencer', (select billing_state from subscription_overview where id = :'beto'), 'due_soon');
+select pg_temp.eq('al día', (select billing_state from subscription_overview where id = :'caro'), 'up_to_date');
+update settings set grace_days = 15;
+select pg_temp.eq('la gracia es editable', (select billing_state from subscription_overview where id = :'ana'), 'grace');
+
+-- Descuentos
+insert into discounts (subscription_id, kind, value, reason, starts_on, ends_on)
+  values (:'beto', 'percent', 20, 'Un solo mes', club_today(), club_today());
+select pg_temp.eq('descuento de un mes', (select amount_due from quote_subscription(:'beto', 1)), 12.00);
+select pg_temp.eq('no se repite al adelantar 3', (select amount_due from quote_subscription(:'beto', 3)), 42.00);
+insert into discounts (subscription_id, kind, value, reason, starts_on) values (:'caro', 'fixed', 99, 'Beca', '2020-01-01');
+select pg_temp.eq('nunca baja de cero', (select amount_due from quote_subscription(:'caro', 1)), 0.00);
+select pg_temp.fails('descuento exige motivo',
+  format('insert into discounts (subscription_id, kind, value, reason, starts_on) values (%L, ''fixed'', 1, '' '', current_date)', :'ana'), 'check');
+select pg_temp.fails('pagos no se editan a mano', 'update payments set status = ''approved''', 'permission denied');
+select pg_temp.fails('vencimiento no se edita a mano', 'update subscriptions set next_due_on = ''2030-01-01''', 'permission denied');
+reset role;
+
+-- Portal (servidor)
+set request.uid = '';
+set request.role = 'service_role';
+set role service_role;
+select pg_temp.fails('portal exige foto', format('select submit_payment(%L, %L, %L, 27, ''USD'', club_today(), ''123456'')',
+  '10000000-0000-0000-0000-000000000001', json_build_array(json_build_object('subscription_id', :'ana')), :'movil'), 'foto');
+select pg_temp.fails('no se paga por hijos ajenos', format('select submit_payment(%L, %L, %L, 15, ''USD'', club_today(), ''1'', ''x.jpg'')',
+  '10000000-0000-0000-0000-000000000001', json_build_array(json_build_object('subscription_id', :'caro')), :'movil'), 'no es de este representante');
+select submit_payment('10000000-0000-0000-0000-000000000001',
+  jsonb_build_array(jsonb_build_object('subscription_id', :'ana'), jsonb_build_object('subscription_id', :'beto')),
+  :'movil', 5400, 'VES', club_today(), '123456', 'x.jpg') as pago \gset
+select pg_temp.eq('un pago cubre a dos hermanos', (select amount_due from payments where id = :'pago'), 27.00);
+select pg_temp.fails('sin envíos dobles', format('select submit_payment(%L, %L, %L, 15, ''USD'', club_today(), ''9'', ''y.jpg'')',
+  '10000000-0000-0000-0000-000000000001', json_build_array(json_build_object('subscription_id', :'ana')), :'movil'), 'en revisión');
+select pg_temp.fails('el portal no aprueba', format('select approve_payment(%L)', :'pago'), 'permission denied|No autorizado');
+reset role;
+
+-- Usuario con sesión que no es administrador
+set request.uid = '00000000-0000-0000-0000-00000000000b';
+set request.role = 'authenticated';
+set role authenticated;
+select pg_temp.eq('no admin no ve pagos', (select count(*) from payments), 0::bigint);
+select pg_temp.eq('no admin no ve atletas', (select count(*) from subscription_overview), 0::bigint);
+select pg_temp.fails('no admin no aprueba', format('select approve_payment(%L)', :'pago'), 'No autorizado');
+select pg_temp.fails('no admin no se nombra admin', 'insert into admins values (auth.uid())', 'permission denied');
+reset role;
+set role anon;
+select pg_temp.fails('anon no lee', 'select * from representatives', 'permission denied');
+select pg_temp.fails('anon no cotiza', format('select quote_subscription(%L, 1)', :'ana'), 'permission denied');
+reset role;
+
+-- Revisión
+set request.uid = '00000000-0000-0000-0000-00000000000a';
+set role authenticated;
+update plans set price = 20;
+select pg_temp.eq('cambiar precio no toca lo enviado', (select amount_due from payments where id = :'pago'), 27.00);
+select next_due_on as antes from subscriptions where id = :'ana' \gset
+select approve_payment(:'pago');
+select pg_temp.eq('aprobar mueve un mes', (select next_due_on from subscriptions where id = :'ana'),
+  add_months) from (select (:'antes'::date + interval '1 month')::date as add_months) t;
+select pg_temp.fails('no se aprueba dos veces', format('select approve_payment(%L)', :'pago'), 'ya fue revisado');
+select revert_approval(:'pago', 'Me equivoqué');
+select pg_temp.eq('deshacer devuelve la fecha', (select next_due_on from subscriptions where id = :'ana'), :'antes'::date);
+
+select submit_payment('10000000-0000-0000-0000-000000000001', jsonb_build_array(jsonb_build_object('subscription_id', :'ana')),
+  :'efectivo', 20, 'USD', club_today()) as pago2 \gset
+select pg_temp.eq('admin carga efectivo sin foto', (select source from payments where id = :'pago2'), 'admin');
+select pg_temp.fails('rechazar exige motivo', format('select reject_payment(%L, '' '')', :'pago2'), 'motivo');
+select reject_payment(:'pago2', 'El monto no coincide');
+select pg_temp.eq('rechazar no mueve la fecha', (select next_due_on from subscriptions where id = :'ana'), :'antes'::date);
+
+select set_subscription_status(:'ana', 'paused');
+select set_subscription_status(:'ana', 'active', club_today() + 3);
+select pg_temp.eq('reactivar no cobra la pausa', (select next_due_on from subscriptions where id = :'ana'), club_today() + 3);
+select pg_temp.eq('queda auditoría', (select count(*) > 5 from audit_log where actor = auth.uid()), true);
+reset role;
