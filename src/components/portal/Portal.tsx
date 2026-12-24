@@ -35,7 +35,7 @@ export type PortalData = {
 const CLUB_WHATSAPP = "https://wa.me/584262499393";
 const LINK = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-type State = { kind: "loading" | "bad-link" | "offline" } | { kind: "ready"; data: PortalData };
+type State = { kind: "loading" | "no-link" | "bad-link" | "offline" } | { kind: "ready"; data: PortalData };
 
 export default function Portal({ url, publishableKey }: { url: string; publishableKey: string }) {
   const db = useMemo<Backend | null>(() => (url && publishableKey ? connect(url, publishableKey) : null), [url, publishableKey]);
@@ -47,6 +47,7 @@ export default function Portal({ url, publishableKey }: { url: string; publishab
   const load = useCallback(async () => {
     const key = window.location.hash.slice(1);
     setLink(key);
+    if (!key) return setState({ kind: "no-link" });
     if (!LINK.test(key)) return setState({ kind: "bad-link" });
     if (!db) return setState({ kind: "offline" });
     try {
@@ -73,13 +74,16 @@ export default function Portal({ url, publishableKey }: { url: string; publishab
 
   if (state.kind === "loading") return <main className="adm-login"><p className="adm-muted" role="status">Cargando…</p></main>;
   if (state.kind !== "ready") {
-    const bad = state.kind === "bad-link";
+    const bad = state.kind !== "offline";
+    const [title, help] = {
+      "no-link": ["Entra con tu enlace personal", "Cada familia tiene el suyo. Abre el que te mandó el club por WhatsApp, o pídelo si no lo encuentras."],
+      "bad-link": ["Este enlace no funciona", "Puede estar incompleto o haber cambiado. Abre el último que te mandó el club o pide uno nuevo."],
+      offline: ["No pudimos conectar", "Revisa tu internet e intenta de nuevo. Si sigue igual, escríbenos."],
+    }[state.kind];
     return (
       <main className="adm-login">
-        <h1>{bad ? "Este enlace no funciona" : "No pudimos conectar"}</h1>
-        <p className="adm-muted">{bad
-          ? "Puede estar incompleto o haber cambiado. Abre el último que te mandó el club o pide uno nuevo."
-          : "Revisa tu internet e intenta de nuevo. Si sigue igual, escríbenos."}</p>
+        <h1>{title}</h1>
+        <p className="adm-muted">{help}</p>
         {!bad && <button className="ag-button ag-button--primary" onClick={() => { setState({ kind: "loading" }); void load(); }}>Reintentar</button>}
         <a className={`ag-button${bad ? " ag-button--primary" : ""}`} href={CLUB_WHATSAPP}>Escribir al club</a>
       </main>
