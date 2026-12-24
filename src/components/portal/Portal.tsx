@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { type Backend, type BillingState, type Method, type Payment, ask, connect } from "@/components/admin/api";
 import { daysBetween, money, shortDate } from "@/components/admin/format";
 import { BillingBadge, Icon, Notice, PaymentBadge } from "@/components/admin/ui";
+import { type Rate, convert, rateOn, syncRates } from "@/components/payments/rates";
 import UploadPayment from "./UploadPayment";
 
 export type PortalSubscription = {
@@ -28,6 +29,7 @@ export type PortalData = {
   subscriptions: PortalSubscription[];
   payments: PortalPayment[];
   methods: Omit<Method, "active">[];
+  rates: Rate[];
 };
 
 const CLUB_WHATSAPP = "https://wa.me/584262499393";
@@ -58,6 +60,7 @@ export default function Portal({ url, publishableKey }: { url: string; publishab
 
   useEffect(() => {
     void load();
+    void syncRates().then((news) => { if (news) void load(); });
     const onVisible = () => { if (document.visibilityState === "visible") void load(); };
     const onHash = () => { setSent(false); setUploading(false); setState({ kind: "loading" }); void load(); };
     document.addEventListener("visibilitychange", onVisible);
@@ -96,7 +99,7 @@ export default function Portal({ url, publishableKey }: { url: string; publishab
         <Notice tone="danger">No pudimos aprobar tu último pago: {last.rejection_reason}. Revísalo y sube el comprobante otra vez.</Notice>
       )}
       {data.subscriptions.length === 0 && <Notice>No tienes atletas con suscripción activa. Escríbele al club si crees que es un error.</Notice>}
-      {data.subscriptions.map((s) => <AthleteCard key={s.id} sub={s} today={data.today} />)}
+      {data.subscriptions.map((s) => <AthleteCard key={s.id} sub={s} today={data.today} rate={rateOn(data.rates, data.today)?.rate} />)}
       {canPay && (
         <button className="ag-button ag-button--primary ag-button--block prt__cta" onClick={() => { setSent(false); setUploading(true); }}>
           <Icon name="up" />Subir comprobante
@@ -141,11 +144,12 @@ export default function Portal({ url, publishableKey }: { url: string; publishab
 
 const LANE = { x: 9, y: 9, width: 282, height: 114, rx: 57, pathLength: 100 };
 
-function AthleteCard({ sub: s, today }: { sub: PortalSubscription; today: string }) {
+function AthleteCard({ sub: s, today, rate }: { sub: PortalSubscription; today: string; rate?: number }) {
   const days = daysBetween(today, s.next_due_on);
   const left = Math.max(0, Math.min(100, (days / (s.interval_months * 30)) * 100));
   const tone = days < 0 ? " ag-track--danger" : s.billing_state === "due_soon" ? " ag-track--warning" : "";
   const [quote] = s.quotes;
+  const bolivars = s.currency === "USD" ? convert(quote.amount_due, "USD", "VES", rate) : undefined;
   const label = days < 0 ? "de atraso" : days === 1 ? "restante" : "restantes";
 
   return (
@@ -174,6 +178,7 @@ function AthleteCard({ sub: s, today }: { sub: PortalSubscription; today: string
           <span>{money(quote.amount_due, s.currency)}{quote.discount_amount > 0 && " con descuento"}</span>
         )}
       </div>
+      {s.status === "active" && bolivars !== undefined && <p className="prt__rate">Hoy son <strong>{money(bolivars, "VES")}</strong> a la tasa del BCV</p>}
     </article>
   );
 }

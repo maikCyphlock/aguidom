@@ -78,7 +78,7 @@ function Summary() {
   const { data } = useAdmin();
   const paid = data.history.filter((p) => p.status === "approved" && daysBetween(p.paid_on, data.today) < 30);
   const totals = new Map<string, number>();
-  for (const p of paid) totals.set(p.currency, (totals.get(p.currency) ?? 0) + Number(p.amount_due));
+  for (const p of paid) totals.set(p.currency, (totals.get(p.currency) ?? 0) + Number(p.credited_amount ?? p.amount_due));
 
   const active = data.subscriptions.filter((s) => s.status === "active");
   const parts = [
@@ -120,7 +120,9 @@ function Detail({ payment: p, onBack }: { payment: Payment; onBack: () => void }
   const open = p.status === "pending";
   const discount = covered.reduce((sum, c) => sum + Number(c.discount_amount), 0);
   const sameCurrency = p.paid_currency === p.currency;
-  const missing = sameCurrency ? Number(p.amount_due) - Number(p.paid_amount) : 0;
+  const noRate = p.credited_amount === null;
+  const short = noRate ? 0 : Number(p.amount_due) - Number(p.credited_amount);
+  const missing = short > (Number(p.amount_due) * Number(data.settings.underpaid_tolerance)) / 100 ? short : 0;
   const reopen = () => ask(db.rpc("reopen_payment", { p_payment_id: p.id }));
 
   return (
@@ -131,14 +133,18 @@ function Detail({ payment: p, onBack }: { payment: Payment; onBack: () => void }
         {!open && <PaymentBadge status={p.status} />}
       </div>
       {open && data.repeated.has(p.id) && <Notice tone="danger">Esta referencia ya aparece en otro pago con el mismo método. Compárala en tu banco antes de aprobar.</Notice>}
+      {open && noRate && <Notice tone="warning">Falta la tasa del {shortDate(p.paid_on)}. Escríbela en Ajustes, Tasa del día, para poder aprobar.</Notice>}
       {open && missing > 0 && <Notice tone="warning">Pagó {money(missing, p.currency)} menos de lo que toca.</Notice>}
       {p.rejection_reason && <Notice tone="danger">{p.rejection_reason}</Notice>}
       <Receipt payment={p} />
       <dl className="adm-facts">
         <div><dt>Pagó</dt><dd>{money(p.paid_amount, p.paid_currency)}</dd></div>
         <div><dt>Le toca</dt><dd>{money(p.amount_due, p.currency)}{discount > 0 && ` (con ${money(discount, p.currency)} de descuento)`}</dd></div>
-        {!sameCurrency && Number(p.amount_due) > 0 && (
-          <div><dt>Tasa que usó</dt><dd>{money(Number(p.paid_amount) / Number(p.amount_due), p.paid_currency)} por {p.currency}</dd></div>
+        {!sameCurrency && !noRate && (
+          <>
+            <div><dt>Abona</dt><dd>{money(Number(p.credited_amount), p.currency)}</dd></div>
+            <div><dt>Tasa del {shortDate(p.rate_day!)}</dt><dd>{money(Number(p.exchange_rate), "VES")} por dólar</dd></div>
+          </>
         )}
         <div><dt>Método</dt><dd>{p.method_name}</dd></div>
         {p.reference && <div><dt>Referencia</dt><dd>{p.reference}</dd></div>}

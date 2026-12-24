@@ -2,6 +2,7 @@
 
 import { createContext, type FormEvent, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { type Backend, type Data, ask, connect, loadAll } from "./api";
+import { syncRates } from "@/components/payments/rates";
 import Athletes from "./Athletes";
 import Payments from "./Payments";
 import SettingsView from "./Settings";
@@ -124,7 +125,9 @@ function Panel({ db, onSignOut }: { db: Backend; onSignOut: () => void }) {
 
   useEffect(() => {
     void reload();
-    const onFocus = () => { if (document.visibilityState === "visible" && !working.current) void reload(); };
+    const freshen = async () => { if (await syncRates()) await reload(); };
+    void freshen();
+    const onFocus = () => { if (document.visibilityState === "visible" && !working.current) { void reload(); void freshen(); } };
     document.addEventListener("visibilitychange", onFocus);
     return () => document.removeEventListener("visibilitychange", onFocus);
   }, [reload]);

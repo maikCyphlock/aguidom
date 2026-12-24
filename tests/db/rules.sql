@@ -101,7 +101,21 @@ set role authenticated;
 update plans set price = 20;
 select pg_temp.eq('cambiar precio no toca lo enviado', (select amount_due from payments where id = :'pago'), 27.00);
 select next_due_on as antes from subscriptions where id = :'ana' \gset
+select pg_temp.fails('sin tasa no se aprueba un pago en bolívares', format('select approve_payment(%L)', :'pago'), 'Falta la tasa');
+insert into exchange_rates (day, rate) values (club_today() - 3, 180);
+select pg_temp.eq('usa la última tasa publicada', (select credited_amount from payments where id = :'pago'), 30.00);
+reset role;
+set role service_role;
+select pg_temp.eq('la carga automática no pisa la manual', save_rates(jsonb_build_array(
+  jsonb_build_object('day', club_today() - 3, 'rate', 999), jsonb_build_object('day', club_today(), 'rate', 200))), 2);
+reset role;
+select pg_temp.eq('la tasa escrita a mano manda', (rate_on(club_today() - 3)).rate, 180.0000);
+set role authenticated;
+select pg_temp.eq('la tasa del día corrige lo pendiente', (select credited_amount from payments where id = :'pago'), 27.00);
 select approve_payment(:'pago');
+insert into exchange_rates (day, rate) values (club_today(), 100);
+select pg_temp.eq('lo aprobado conserva su tasa', (select exchange_rate from payments where id = :'pago'), 200.0000);
+select pg_temp.fails('la carga automática es solo del servidor', 'select save_rates(''[]'')', 'permission denied');
 select pg_temp.eq('aprobar mueve un mes', (select next_due_on from subscriptions where id = :'ana'),
   add_months) from (select (:'antes'::date + interval '1 month')::date as add_months) t;
 select pg_temp.fails('no se aprueba dos veces', format('select approve_payment(%L)', :'pago'), 'ya fue revisado');
@@ -152,4 +166,10 @@ select renew_access_link('10000000-0000-0000-0000-000000000001') as nuevo \gset
 set role anon;
 select pg_temp.eq('el enlace anulado deja de abrir', portal_view(:'enlace'), null::jsonb);
 select pg_temp.eq('el enlace nuevo abre', portal_view(:'nuevo') is not null, true);
+reset role;
+
+set request.uid = '';
+set role anon;
+select pg_temp.eq('el portal muestra las tasas', jsonb_array_length(portal_view(:'nuevo')->'rates'), 2);
+select pg_temp.fails('anon no lee tasas', 'select * from exchange_rates', 'permission denied');
 reset role;

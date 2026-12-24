@@ -1,14 +1,14 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
+import { usePaymentFields } from "@/components/payments/usePaymentFields";
+import { ActionDialog, text } from "./ActionDialog";
 import { useAdmin } from "./AdminApp";
 import { type Subscription, ask } from "./api";
 import { matches, money, parseAmount, shortDate } from "./format";
-import { prepareReceipt } from "./receipt";
-import { Avatar, BillingBadge, Dialog, DialogActions, Empty, Icon, Input, Notice, Select } from "./ui";
+import { Avatar, BillingBadge, Dialog, Empty, Icon, Input, Notice, Select } from "./ui";
 import { WhatsApp, linkMessage, portalUrl, reminderMessage } from "./whatsapp";
 
-const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
 type DialogName = "edit" | "discount" | "payment" | "resume" | "cancel" | "renew" | "link";
 
 export default function Athletes() {
@@ -151,27 +151,6 @@ function Detail({ sub, onBack }: { sub: Subscription; onBack: () => void }) {
   );
 }
 
-/** Formulario dentro de un diálogo: envía, avisa y cierra solo si salió bien. */
-function ActionDialog({ title, submit, done, danger, work, onClose, children }: {
-  title: string; submit: string; done: string; danger?: boolean;
-  work: (form: FormData) => Promise<unknown>; onClose: () => void; children: React.ReactNode;
-}) {
-  const { busy, act } = useAdmin();
-  async function send(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    if (await act(() => work(form), done)) onClose();
-  }
-  return (
-    <Dialog title={title} onClose={onClose}>
-      <form className="adm-form" onSubmit={send}>
-        {children}
-        <DialogActions onCancel={onClose} busy={busy} danger={danger}>{submit}</DialogActions>
-      </form>
-    </Dialog>
-  );
-}
-
 function PlanFields({ defaultPlan }: { defaultPlan?: string }) {
   const { data } = useAdmin();
   const plans = data.plans.filter((p) => p.active);
@@ -273,43 +252,31 @@ function AddDiscount({ sub, onClose }: { sub: Subscription; onClose: () => void 
 function RegisterPayment({ sub, onClose }: { sub: Subscription; onClose: () => void }) {
   const { db, data } = useAdmin();
   const methods = data.methods.filter((m) => m.active);
-  const [methodId, setMethodId] = useState(methods[0]?.id ?? "");
+  const [methodId, setMethodId] = useState((methods.find((m) => m.requires_receipt) ?? methods[0])?.id ?? "");
   const method = methods.find((m) => m.id === methodId);
   const siblings = data.subscriptions.filter((s) =>
     s.representative_id === sub.representative_id && s.id !== sub.id && s.status === "active" && !s.has_pending_payment && s.currency === sub.currency);
   const [also, setAlso] = useState<string[]>([]);
   const due = [sub, ...siblings.filter((s) => also.includes(s.id))].reduce((sum, s) => sum + Number(s.amount_due), 0);
 
+  const { fields, payload } = usePaymentFields({ today: data.today, rates: data.rates, due, currency: sub.currency, method, receiptRequired: false });
+
   if (!method) return <Dialog title="Registrar pago" onClose={onClose}><p className="ag-dialog__text">No hay métodos de pago activos. Agrega uno en Ajustes.</p></Dialog>;
   return (
     <ActionDialog title="Registrar pago" submit="Enviar a revisión" done="Pago cargado. Apruébalo en Revisar." onClose={onClose}
-      work={async (form) => {
-        const amount = parseAmount(text(form, "amount"));
-        if (!(amount >= 0)) throw new Error("Escribe el monto que pagó.");
-        const file = form.get("receipt") as File;
-        const receipt = file.size ? await prepareReceipt(file) : null;
-        return ask(db.rpc("submit_admin_payment", {
-          p_representative_id: sub.representative_id,
-          p_items: [sub.id, ...also].map((id) => ({ subscription_id: id, periods: 1 })),
-          p_method_id: methodId, p_paid_amount: amount, p_paid_currency: text(form, "currency"), p_paid_on: text(form, "date"),
-          p_reference: text(form, "reference") || null, p_receipt_type: receipt?.type ?? null, p_receipt_base64: receipt?.base64 ?? null,
-        }));
-      }}>
-      <p className="adm-muted">Le toca {money(due, sub.currency)}.</p>
+      work={async () => ask(db.rpc("submit_admin_payment", {
+        p_representative_id: sub.representative_id,
+        p_items: [sub.id, ...also].map((id) => ({ subscription_id: id, periods: 1 })),
+        p_method_id: methodId, ...(await payload()),
+      }))}>
       {siblings.map((s) => (
         <label key={s.id} className="ag-choice">
           <input type="checkbox" checked={also.includes(s.id)} onChange={(e) => setAlso(e.target.checked ? [...also, s.id] : also.filter((id) => id !== s.id))} />
           También paga a {s.athlete_name} ({money(s.amount_due, s.currency)})
         </label>
       ))}
-      <div className="adm-two">
-        <Input label="Monto pagado" name="amount" inputMode="decimal" required />
-        <Select label="Moneda" name="currency" defaultValue={sub.currency}><option value="USD">Dólares</option><option value="VES">Bolívares</option></Select>
-        <Select label="Método" value={methodId} onChange={(e) => setMethodId(e.target.value)}>{methods.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</Select>
-        <Input label="Fecha del pago" name="date" type="date" required defaultValue={data.today} max={data.today} />
-      </div>
-      <Input label={method.requires_reference ? "Referencia" : "Referencia (opcional)"} name="reference" required={method.requires_reference} />
-      <Input label="Comprobante (opcional)" name="receipt" type="file" accept="image/*,application/pdf" />
+      <Select label="Método" value={methodId} onChange={(e) => setMethodId(e.target.value)}>{methods.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</Select>
+      {fields}
     </ActionDialog>
   );
 }

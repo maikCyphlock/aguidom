@@ -44,6 +44,11 @@ export type Payment = {
   submitted_at: string;
   reviewed_at: string | null;
   rejection_reason: string | null;
+  /** Bolívares por dólar en la fecha del pago. Null si pagó en la moneda del plan o si falta la tasa. */
+  exchange_rate: number | null;
+  rate_day: string | null;
+  /** Lo pagado, en la moneda del plan. Null: falta la tasa. */
+  credited_amount: number | null;
   payment_items: {
     subscription_id: string;
     periods: number;
@@ -86,6 +91,8 @@ export type Settings = {
   cutoff_day: number | null;
   grace_days: number;
   due_soon_days: number;
+  /** Diferencia, en porcentaje, que no se marca como pago incompleto. */
+  underpaid_tolerance: number;
 };
 
 /** Enlace vigente del portal de un representante. */
@@ -104,6 +111,8 @@ export type Data = {
   templates: { key: string; body: string }[];
   settings: Settings;
   links: AccessLink[];
+  /** De la más nueva a la más vieja. Si un día tiene dos, primero va la escrita a mano, que es la que vale. */
+  rates: { day: string; rate: number; source: "bcv" | "manual" }[];
 };
 
 type Result = PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>;
@@ -124,7 +133,7 @@ const ITEMS = "*, payment_items(subscription_id, periods, amount_due, discount_a
 const HISTORY_LIMIT = 200;
 
 export async function loadAll(db: Backend): Promise<Data> {
-  const [today, subscriptions, pending, queue, history, discounts, plans, methods, reasons, templates, settings, links] =
+  const [today, subscriptions, pending, queue, history, discounts, plans, methods, reasons, templates, settings, links, rates] =
     await Promise.all([
       ask<string>(db.rpc("club_today")),
       ask<Subscription[]>(db.from("subscription_overview").select("*").order("next_due_on")),
@@ -140,9 +149,10 @@ export async function loadAll(db: Backend): Promise<Data> {
       ask<Data["templates"]>(db.from("message_templates").select("key, body").order("key")),
       ask<Settings>(db.from("settings").select("*").single()),
       ask<AccessLink[]>(db.from("access_links").select("id, representative_id, last_used_at").is("revoked_at", null)),
+      ask<Data["rates"]>(db.from("exchange_rates").select("day, rate, source").order("day", { ascending: false }).order("source", { ascending: false }).limit(90)),
     ]);
   return {
-    today, subscriptions, pending, history, discounts, plans, methods, reasons, templates, settings, links,
+    today, subscriptions, pending, history, discounts, plans, methods, reasons, templates, settings, links, rates,
     repeated: new Set(queue.map((row) => row.id)),
   };
 }
