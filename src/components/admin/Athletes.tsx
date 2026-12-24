@@ -115,7 +115,7 @@ function Detail({ sub, onBack }: { sub: Subscription; onBack: () => void }) {
       {dialog === "resume" && (
         <ActionDialog title="Reactivar suscripción" submit="Reactivar" done="Suscripción reactivada" onClose={close}
           work={(form) => ask(db.rpc("set_subscription_status", { p_subscription_id: sub.id, p_status: "active", p_resume_on: text(form, "resume") }))}>
-          <Input label="Próximo pago" name="resume" type="date" defaultValue={sub.next_due_on > data.today ? sub.next_due_on : data.today} min={sub.next_due_on} required hint="Los meses en pausa no se cobran." />
+          <Input label="Próximo pago" name="resume" type="date" defaultValue={sub.resume_due_on ?? sub.next_due_on} min={sub.next_due_on} required hint="Los meses en pausa no se cobran. Lo que debía o tenía pagado antes de la pausa se mantiene." />
         </ActionDialog>
       )}
       {dialog === "cancel" && (

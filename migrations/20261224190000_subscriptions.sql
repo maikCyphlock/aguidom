@@ -96,13 +96,9 @@ create table subscriptions (
   starts_on date not null,
   -- Fecha en que toca el próximo pago. Solo la mueven las funciones de abajo.
   next_due_on date not null,
-  -- Día del mes en que paga, si settings.cutoff_day es null.
-  anchor_day smallint not null check (anchor_day between 1 and 31),
   status subscription_status not null default 'active',
-  paused_on date,
   created_at timestamptz not null default now(),
-  check (next_due_on >= starts_on),
-  check ((status = 'paused') = (paused_on is not null))
+  check (next_due_on >= starts_on)
 );
 create unique index subscriptions_one_open on subscriptions (athlete_id)
   where status <> 'cancelled';
@@ -164,8 +160,7 @@ create table payment_items (
   payment_id uuid not null references payments (id),
   subscription_id uuid not null references subscriptions (id),
   periods smallint not null check (periods between 1 and 12),
-  -- Copias del momento del envío: cambiar el plan no altera lo ya cobrado.
-  months smallint not null check (months > 0),
+  -- Copias del momento del envío: cambiar un precio no altera lo ya cobrado.
   plan_name text not null,
   list_amount numeric(12, 2) not null,
   discount_amount numeric(12, 2) not null,
@@ -209,30 +204,16 @@ language sql immutable set search_path = '' as $$
   from (select (date_trunc('month', from_date::timestamp) + make_interval(months => months))::date as m) t;
 $$;
 
--- Mueve el próximo pago: meses negativos lo devuelven.
-create function subscription_add_months(sub_id uuid, months int) returns date
-language sql stable security definer set search_path = '' as $$
-  select public.add_periods(s.next_due_on, months, coalesce(c.cutoff_day, s.anchor_day)::int)
-  from public.subscriptions s cross join public.settings c
-  where s.id = sub_id;
-$$;
-
 create function subscription_period_end(sub_id uuid, periods int) returns date
 language sql stable security definer set search_path = '' as $$
-  select public.subscription_add_months(s.id, periods * p.interval_months)
-  from public.subscriptions s join public.plans p on p.id = s.plan_id
-  where s.id = sub_id;
-$$;
-
--- Próximo pago si se reactiva en esa fecha. La pausa congela el saldo: quien
--- debía sigue debiendo lo mismo y quien pagó por adelantado no pierde meses.
-create function subscription_resume_date(sub_id uuid, resume_on date) returns date
-language sql stable security definer set search_path = '' as $$
-  select case when extract(day from pause) = 0
-    then public.subscription_add_months(s.id, (extract(year from pause) * 12 + extract(month from pause))::int)
-    else (s.next_due_on + pause)::date end
+  select public.add_periods(
+    s.next_due_on,
+    periods * p.interval_months,
+    coalesce(c.cutoff_day, extract(day from s.starts_on))::int
+  )
   from public.subscriptions s
-  cross join lateral (select age(greatest(resume_on, s.paused_on)::timestamp, s.paused_on::timestamp) as pause) t
+  join public.plans p on p.id = s.plan_id
+  cross join public.settings c
   where s.id = sub_id;
 $$;
 
@@ -327,7 +308,7 @@ begin
       raise exception 'Cantidad de períodos no válida';
     end if;
 
-    select s.id, p.name as plan_name, p.interval_months into sub
+    select s.id, p.name as plan_name into sub
     from public.subscriptions s
     join public.athletes a on a.id = s.athlete_id
     join public.plans p on p.id = s.plan_id
@@ -353,9 +334,9 @@ begin
     total := total + quote.amount_due;
 
     insert into public.payment_items (
-      payment_id, subscription_id, periods, months, plan_name, list_amount, discount_amount, amount_due
+      payment_id, subscription_id, periods, plan_name, list_amount, discount_amount, amount_due
     ) values (
-      new_id, sub.id, item.periods, item.periods * sub.interval_months, sub.plan_name,
+      new_id, sub.id, item.periods, sub.plan_name,
       quote.list_amount, quote.discount_amount, quote.amount_due
     );
   end loop;
@@ -401,7 +382,7 @@ begin
   if current_status <> 'pending' then raise exception 'Este pago ya fue revisado'; end if;
 
   for item in
-    select i.id, i.subscription_id, i.months, s.next_due_on, s.status
+    select i.id, i.subscription_id, i.periods, s.next_due_on, s.status
     from public.payment_items i
     join public.subscriptions s on s.id = i.subscription_id
     where i.payment_id = p_payment_id
@@ -411,7 +392,7 @@ begin
     if item.status = 'cancelled' then
       raise exception 'La suscripción fue cancelada; rechaza el pago o crea una nueva';
     end if;
-    new_end := public.subscription_add_months(item.subscription_id, item.months);
+    new_end := public.subscription_period_end(item.subscription_id, item.periods);
     update public.payment_items
       set period_start = item.next_due_on, period_end = new_end where id = item.id;
     update public.subscriptions set next_due_on = new_end where id = item.subscription_id;
@@ -436,7 +417,7 @@ begin
 end $$;
 
 -- Devuelve a la cola un pago ya revisado. Si estaba aprobado, el vencimiento
--- retrocede lo que avanzó. Primero va el pago aprobado más reciente.
+-- vuelve a donde estaba, siempre que no haya otro movimiento posterior.
 create function reopen_payment(p_payment_id uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -450,7 +431,7 @@ begin
   if previous = 'pending' then raise exception 'Este pago ya está en revisión'; end if;
 
   for item in
-    select i.id, i.subscription_id, i.months, i.period_start, i.period_end, s.next_due_on
+    select i.id, i.subscription_id, i.period_start, i.period_end, s.next_due_on
     from public.payment_items i
     join public.subscriptions s on s.id = i.subscription_id
     where i.payment_id = p_payment_id
@@ -465,19 +446,10 @@ begin
       raise exception 'Este atleta ya tiene otro pago en revisión';
     end if;
     if previous = 'approved' then
-      if exists (
-        select 1 from public.payment_items i
-        join public.payments p on p.id = i.payment_id
-        where i.subscription_id = item.subscription_id and p.status = 'approved'
-          and i.period_start > item.period_start
-      ) then
-        raise exception 'Hay un pago aprobado posterior; reábrelo primero';
+      if item.next_due_on <> item.period_end then
+        raise exception 'Hay un movimiento posterior; deshazlo primero';
       end if;
-      -- Si hubo una pausa después, el vencimiento ya no es period_end.
-      update public.subscriptions
-        set next_due_on = case when next_due_on = item.period_end then item.period_start
-          else greatest(starts_on, public.subscription_add_months(id, -item.months)) end
-        where id = item.subscription_id;
+      update public.subscriptions set next_due_on = item.period_start where id = item.subscription_id;
       update public.payment_items set period_start = null, period_end = null where id = item.id;
     end if;
   end loop;
@@ -492,8 +464,8 @@ language plpgsql security definer set search_path = '' as $$
 declare new_id uuid;
 begin
   if not public.is_admin() then raise exception 'No autorizado' using errcode = '42501'; end if;
-  insert into public.subscriptions (athlete_id, plan_id, starts_on, next_due_on, anchor_day)
-    select p_athlete_id, id, p_starts_on, p_starts_on, extract(day from p_starts_on) from public.plans where id = p_plan_id and active
+  insert into public.subscriptions (athlete_id, plan_id, starts_on, next_due_on)
+    select p_athlete_id, id, p_starts_on, p_starts_on from public.plans where id = p_plan_id and active
     returning id into new_id;
   if new_id is null then raise exception 'El plan no está disponible'; end if;
   return new_id;
@@ -522,33 +494,23 @@ begin
 end $$;
 
 -- Pausar, cancelar o reactivar. Al reactivar, el próximo pago toca en
--- p_resume_on; si no se indica, la pausa congela el saldo.
+-- p_resume_on: los meses en pausa no se cobran.
 create function set_subscription_status(
   p_subscription_id uuid, p_status public.subscription_status, p_resume_on date default null
 ) returns void
 language plpgsql security definer set search_path = '' as $$
-declare
-  sub public.subscriptions;
-  new_due date;
+declare sub public.subscriptions;
 begin
   if not public.is_admin() then raise exception 'No autorizado' using errcode = '42501'; end if;
   select * into sub from public.subscriptions where id = p_subscription_id for update;
   if not found then raise exception 'La suscripción no existe'; end if;
   if sub.status = 'cancelled' then raise exception 'Una suscripción cancelada no se reactiva; crea una nueva'; end if;
 
-  new_due := sub.next_due_on;
-  if sub.status = 'paused' and p_status = 'active' then
-    new_due := greatest(sub.next_due_on,
-      coalesce(p_resume_on, public.subscription_resume_date(sub.id, public.club_today())));
-  end if;
-
   update public.subscriptions set
     status = p_status,
-    paused_on = case when p_status = 'paused' then coalesce(sub.paused_on, public.club_today()) end,
-    next_due_on = new_due,
-    -- Conserva el día de pago (31 aunque pase por febrero) salvo que cambie.
-    anchor_day = case when new_due = public.add_periods(new_due, 0, sub.anchor_day)
-      then sub.anchor_day else extract(day from new_due) end
+    next_due_on = case when sub.status = 'paused' and p_status = 'active'
+      then greatest(sub.next_due_on, coalesce(p_resume_on, public.club_today()))
+      else next_due_on end
   where id = p_subscription_id;
 end $$;
 
@@ -584,8 +546,6 @@ select s.id, s.athlete_id, a.full_name as athlete_name,
     when club_today() >= s.next_due_on - c.due_soon_days then 'due_soon'
     else 'up_to_date'
   end as billing_state,
-  -- Fecha que propone el panel al reactivar.
-  case when s.status = 'paused' then subscription_resume_date(s.id, club_today()) end as resume_due_on,
   exists (
     select 1 from payment_items i join payments y on y.id = i.payment_id
     where i.subscription_id = s.id and y.status = 'pending'
@@ -638,7 +598,7 @@ grant select on subscription_overview, payment_queue to authenticated;
 
 revoke execute on all functions in schema public from public, anon, authenticated, service_role;
 grant execute on function is_admin(), club_today() to authenticated, service_role;
-grant execute on function quote_subscription(uuid, int), subscription_resume_date(uuid, date) to authenticated, service_role;
+grant execute on function quote_subscription(uuid, int) to authenticated, service_role;
 grant execute on function submit_portal_payment(uuid, jsonb, uuid, numeric, text, date, text, text, text) to service_role;
 grant execute on function submit_admin_payment(uuid, jsonb, uuid, numeric, text, date, text, text, text) to authenticated;
 revoke all on schema private from public;
