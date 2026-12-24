@@ -9,7 +9,7 @@
 | Representante | Enviar un pago desde su enlace, para uno o varios de sus atletas |
 | Administrador | Aprobar, rechazar o reabrir un pago; cargar uno a mano |
 | Administrador | Inscribir, pausar, reanudar o cancelar a un atleta |
-| Administrador | Cambiar precio, meses por período y descuentos; dar o anular enlaces |
+| Administrador | Cambiar precio, meses por período, descuentos y tasa del BCV; renovar enlaces |
 
 Un pago pasa de pendiente a aprobado o rechazado, y solo vuelve a pendiente si se reabre.
 
@@ -22,12 +22,14 @@ Un pago pasa de pendiente a aprobado o rechazado, y solo vuelve a pendiente si s
 | `SoloSusAtletas` | Nadie paga por atletas de otro representante |
 | `NoSeCobraDosVecesElMismoMes` | Dos pagos aprobados no cubren el mismo mes |
 | `ErrorSiempreReversible` | La última aprobación de un atleta se puede reabrir, salvo que ya tenga otro pago en revisión |
-| `HistorialFijo` | Los pagos no se borran y su monto no cambia |
-| `PortalExigeEnlace` | Sin enlace vigente no se envía desde el portal |
+| `HistorialFijo` | Los pagos no se borran, su monto no cambia y los aprobados conservan su tasa |
+| `TasaAlDia` | Un pago en bolívares en revisión usa la tasa cargada para su fecha |
+| `SinTasaNoSeAprueba` | Sin esa tasa, un pago en bolívares no se aprueba |
+| `PortalExigeEnlace` | Desde el portal solo se envía con el enlace vigente, no con uno renovado |
 | `CanceladaEsFinal` | Una suscripción cancelada no vuelve |
 | `TodoPagoSeRevisa` | Todo pago termina revisado, si el administrador atiende la cola |
 
-`fallos/` guarda tres diseños descartados. TLC debe encontrar el error en cada uno; así se sabe que las reglas detectan algo.
+`fallos/` guarda cuatro diseños descartados. TLC debe encontrar el error en cada uno; así se sabe que las reglas detectan algo.
 
 ## Cómo correrlo
 
@@ -45,7 +47,7 @@ Las pruebas en Rust levantan un Postgres temporal, aplican `migrations/` y repit
 ## Qué no cubre
 
 - El tiempo va en meses. Los días se prueban con algunos casos en Rust; los de gracia y los descuentos por fechas, en `tests/db/rules.sql`.
-- Que el enlace esté vigente lo debe comprobar el servidor del portal, que todavía no existe. La base no lo exige.
+- El modelo usa una sola fecha de pago. Qué tasa toca en fines de semana y feriados se prueba en `tests/db/rules.sql`.
 - Que el dinero llegó al banco lo decide el administrador. Una referencia repetida solo da un aviso.
 - Elegir a mano la fecha al reactivar se salta `SaldoCuadra` a propósito.
 - Con un día de corte igual para todos (`cutoff_day`), el primer período puede durar menos de un mes y se cobra completo.

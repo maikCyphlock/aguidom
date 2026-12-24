@@ -8,6 +8,7 @@ use std::{
 };
 
 pub const ADMIN: &str = "admin";
+pub const METODO: &str = "00000000-0000-0000-0000-000000000001";
 
 pub struct Base {
     bin: PathBuf,
@@ -53,6 +54,8 @@ impl Base {
              insert into auth.\"user\" values ('admin', 'Admin', 'admin@example.com', true, now(), now());
              insert into admins values ('admin');",
         )
+        .unwrap();
+        c.batch_execute(&format!("insert into payment_methods (id, name) values ('{METODO}', 'prueba')"))
         .unwrap();
         base
     }

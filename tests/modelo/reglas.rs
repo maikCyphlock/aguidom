@@ -6,7 +6,7 @@ use base::{Base, admin, como, mensaje, uno};
 use flate2::read::GzDecoder;
 use postgres::Client;
 use serde_json::{Value, json};
-use std::{io::Read, sync::Barrier, thread};
+use std::{collections::HashMap, io::Read, sync::Barrier, thread};
 
 /// El mes 0 del modelo es enero de 2026, y todo ocurre el día 15.
 fn mes(n: i64) -> String {
@@ -27,25 +27,48 @@ fn sub(a: &str) -> String {
     format!("(select s.id from subscriptions s join athletes a on a.id = s.athlete_id where a.full_name = '{a}')")
 }
 
-fn enviar_sql(origen: &str, rep: &str, atletas: &[&str], periodos: i64) -> String {
+fn enviar_sql(quien: &str, atletas: &[&str], periodos: i64, moneda: &str) -> String {
     let items: Vec<_> = atletas
         .iter()
         .map(|a| format!("jsonb_build_object('subscription_id', {}, 'periods', {periodos})", sub(a)))
         .collect();
+    // Todos los pagos llevan la misma fecha, que es la de la tasa del modelo.
     format!(
-        "select submit_{origen}_payment((select id from representatives where full_name = '{rep}'),
-           jsonb_build_array({}), (select id from payment_methods where name = 'Pago móvil'),
-           1, 'USD', club_today(), '1234', 'image/jpeg', 'AAAA')",
-        items.join(",")
+        "select {quien}, jsonb_build_array({}), '{}', 800, '{moneda}', '{FECHA_PAGO}', '1234', 'image/jpeg', 'AAAA')",
+        items.join(","),
+        base::METODO
     )
 }
 
+const FECHA_PAGO: &str = "2026-01-01";
+
+fn por_admin(rep: &str) -> String {
+    format!("submit_admin_payment((select id from representatives where full_name = '{rep}')")
+}
+
+/// Lo que la base identifica con uuid y el modelo con números.
+struct Ids {
+    pagos: Vec<String>,
+    enlaces: HashMap<String, Vec<String>>,
+}
+
+/// Envía desde el portal, como un navegador sin sesión. Las suscripciones se
+/// buscan antes porque anon no puede leerlas.
+fn enviar_por_enlace(c: &mut Client, enlace: &str, atletas: &[&str], periodos: i64, moneda: &str) -> Result<String, String> {
+    let mut sql = enviar_sql(&format!("portal_submit('{enlace}'"), atletas, periodos, moneda);
+    for a in atletas {
+        let id = uno(c, &format!("select {}", sub(a))).unwrap();
+        sql = sql.replace(&sub(a), &if id.is_empty() { "null".into() } else { format!("'{id}'") });
+    }
+    como(c, "anon", &sql)
+}
+
 /// Repite en la base el paso que dio el modelo.
-fn aplicar(c: &mut Client, paso: &Value, estado: &Value, ids: &mut Vec<String>) -> Result<(), String> {
+fn aplicar(c: &mut Client, paso: &Value, estado: &Value, ids: &mut Ids) -> Result<(), String> {
     let args = paso["args"].as_array().unwrap();
     let t = |i: usize| args[i].as_str().unwrap();
     let n = |i: usize| args[i].as_i64().unwrap();
-    let pago = |i: usize| ids[n(i) as usize - 1].clone();
+    let pago = |i: usize| ids.pagos[n(i) as usize - 1].clone();
     let sql = match paso["op"].as_str().unwrap() {
         "PasarMes" => format!("set local prueba.hoy = '{}'", mes(estado["hoy"].as_i64().unwrap())),
         "CambiarPrecio" => format!("update plans set price = {}", n(0)),
@@ -62,14 +85,19 @@ fn aplicar(c: &mut Client, paso: &Value, estado: &Value, ids: &mut Vec<String>) 
                 n(1)
             )
         }
-        "DarEnlace" => format!(
-            "insert into access_links (representative_id) select id from representatives where full_name = '{}'",
-            t(0)
-        ),
-        "AnularEnlace" => format!(
-            "update access_links set revoked_at = now() where revoked_at is null
-             and representative_id = (select id from representatives where full_name = '{}')",
-            t(0)
+        "RenovarEnlace" => {
+            let id = admin(
+                c,
+                &format!("select renew_access_link((select id from representatives where full_name = '{}'))", t(0)),
+            )?;
+            ids.enlaces.get_mut(t(0)).unwrap().push(id);
+            return Ok(());
+        }
+        "CambiarTasa" if n(0) == 0 => "delete from exchange_rates".into(),
+        "CambiarTasa" => format!(
+            "insert into exchange_rates (day, rate) values ('{FECHA_PAGO}', {})
+             on conflict (day, source) do update set rate = excluded.rate",
+            n(0)
         ),
         "Inscribir" => format!(
             "select create_subscription((select id from athletes where full_name = '{}'), (select id from plans), club_today())",
@@ -80,9 +108,15 @@ fn aplicar(c: &mut Client, paso: &Value, estado: &Value, ids: &mut Vec<String>) 
         "Cancelar" => format!("select set_subscription_status({}, 'cancelled')", sub(t(0))),
         "Enviar" => {
             let atletas: Vec<_> = args[1].as_array().unwrap().iter().map(|a| a.as_str().unwrap()).collect();
-            let rol = if t(3) == "portal" { "service_role" } else { "authenticated" };
-            let id = como(c, rol, &enviar_sql(t(3), t(0), &atletas, n(2)))?;
-            ids.push(id);
+            let moneda = t(4).to_uppercase();
+            let id = match n(3) {
+                0 => admin(c, &enviar_sql(&por_admin(t(0)), &atletas, n(2), &moneda))?,
+                k => {
+                    let enlace = ids.enlaces[t(0)][k as usize - 1].clone();
+                    enviar_por_enlace(c, &enlace, &atletas, n(2), &moneda)?
+                }
+            };
+            ids.pagos.push(id);
             return Ok(());
         }
         "Aprobar" => format!("select approve_payment('{}')", pago(0)),
@@ -94,21 +128,28 @@ fn aplicar(c: &mut Client, paso: &Value, estado: &Value, ids: &mut Vec<String>) 
 }
 
 /// Lo que se puede ver del estado en la base.
-fn estado_real(c: &mut Client, ids: &[String]) -> Value {
+fn estado_real(c: &mut Client, ids: &Ids) -> Value {
     let subs = uno(
         c,
         "select coalesce(jsonb_object_agg(a.full_name, jsonb_build_object('estado', s.status, 'vence', s.next_due_on)), '{}')
          from subscriptions s join athletes a on a.id = s.athlete_id",
     );
-    let enlaces = uno(
-        c,
-        "select jsonb_object_agg(r.full_name, exists (
-           select 1 from access_links l where l.representative_id = r.id and l.revoked_at is null))
-         from representatives r",
-    );
+    let enlaces: serde_json::Map<_, _> = ids
+        .enlaces
+        .iter()
+        .map(|(rep, todos)| {
+            let sql = format!(
+                "select l.id from access_links l join representatives r on r.id = l.representative_id
+                 where r.full_name = '{rep}' and l.revoked_at is null"
+            );
+            let vigente = uno(c, &sql).unwrap();
+            (rep.clone(), json!(todos.iter().position(|e| *e == vigente).map(|i| i + 1)))
+        })
+        .collect();
     let pagos = uno(
         c,
-        "select coalesce(jsonb_object_agg(p.id, jsonb_build_object('estado', p.status, 'total', p.amount_due::int, 'items', (
+        "select coalesce(jsonb_object_agg(p.id, jsonb_build_object('estado', p.status, 'total', p.amount_due::int,
+           'tasa', p.exchange_rate::int, 'abonado', p.credited_amount::int, 'items', (
            select jsonb_object_agg(a.full_name, jsonb_build_object(
              'periodos', i.periods, 'monto', i.amount_due::int, 'desde', i.period_start, 'hasta', i.period_end))
            from payment_items i join subscriptions s on s.id = i.subscription_id join athletes a on a.id = s.athlete_id
@@ -119,8 +160,8 @@ fn estado_real(c: &mut Client, ids: &[String]) -> Value {
     let pagos = j(pagos);
     json!({
         "sub": j(subs),
-        "enlace": j(enlaces),
-        "pagos": ids.iter().map(|id| pagos[id].clone()).collect::<Vec<_>>(),
+        "enlace": enlaces,
+        "pagos": ids.pagos.iter().map(|id| pagos[id].clone()).collect::<Vec<_>>(),
     })
 }
 
@@ -162,23 +203,26 @@ fn estado_esperado(e: &Value) -> Value {
                     (a.clone(), v)
                 })
                 .collect();
-            json!({"estado": nombre(&p["estado"]), "total": total, "items": items})
+            // Se pagan 800: en dólares abonan 800; en bolívares, 800 entre la tasa.
+            let tasa = p["tasa"].as_i64().filter(|t| *t != 0);
+            let abonado = if p["moneda"] == "ves" { tasa.map(|t| 800 / t) } else { Some(800) };
+            json!({"estado": nombre(&p["estado"]), "total": total, "tasa": tasa, "abonado": abonado, "items": items})
         })
         .collect();
     json!({"sub": sub, "enlace": e["enlace"], "pagos": pagos})
 }
 
 /// La base debe aceptar lo que el modelo permite y rechazar todo lo demás.
-fn comparar_permisos(c: &mut Client, permite: &Value, ids: &[String]) -> Result<(), String> {
+fn comparar_permisos(c: &mut Client, permite: &Value, ids: &Ids) -> Result<(), String> {
     let mut intentos = vec![];
-    for (id, p) in ids.iter().zip(permite["pagos"].as_array().unwrap()) {
+    for (id, p) in ids.pagos.iter().zip(permite["pagos"].as_array().unwrap()) {
         intentos.push(("aprobar", format!("select approve_payment('{id}')"), &p["aprobar"]));
         intentos.push(("rechazar", format!("select reject_payment('{id}', 'prueba')"), &p["rechazar"]));
         intentos.push(("reabrir", format!("select reopen_payment('{id}')"), &p["reabrir"]));
     }
     for (a, p) in permite["enviar"].as_object().unwrap() {
         let rep = if a == "caro" { "rep2" } else { "rep1" };
-        intentos.push(("enviar", enviar_sql("admin", rep, &[a], 1), p));
+        intentos.push(("enviar", enviar_sql(&por_admin(rep), &[a], 1, "USD"), p));
     }
     for (que, sql, permitido) in intentos {
         c.batch_execute("savepoint intento").unwrap();
@@ -186,6 +230,17 @@ fn comparar_permisos(c: &mut Client, permite: &Value, ids: &[String]) -> Result<
         c.batch_execute("rollback to intento; release intento").unwrap();
         if r.is_ok() != *permitido {
             return Err(format!("{que}: el modelo dice {permitido} y la base responde {r:?}"));
+        }
+    }
+    // Un enlace anulado no muestra ni envía nada.
+    for (rep, enlaces) in &ids.enlaces {
+        let atleta = if rep == "rep2" { "caro" } else { "ana" };
+        for viejo in &enlaces[..enlaces.len() - 1] {
+            let ve = como(c, "anon", &format!("select portal_view('{viejo}')"))?;
+            let envia = enviar_por_enlace(c, viejo, &[atleta], 1, "USD");
+            if !ve.is_empty() || !envia.as_ref().is_err_and(|m| m.contains("ya no funciona")) {
+                return Err(format!("un enlace anulado de {rep} sigue sirviendo: ve {ve:?}, envía {envia:?}"));
+            }
         }
     }
     Ok(())
@@ -201,7 +256,11 @@ fn repetir(c: &mut Client, estados: &[Value]) -> Result<(), String> {
     ))
     .unwrap();
     preparar(c);
-    let mut ids = vec![];
+    let enlaces = ["rep1", "rep2"].map(|r| {
+        let sql = format!("select l.id from access_links l join representatives r on r.id = l.representative_id where r.full_name = '{r}'");
+        (r.to_string(), vec![uno(c, &sql).unwrap()])
+    });
+    let mut ids = Ids { pagos: vec![], enlaces: enlaces.into() };
     let mut camino = vec![];
     for e in &estados[1..] {
         let paso = &e["paso"];
@@ -285,7 +344,7 @@ fn estado(c: &mut Client, s: &str, desde: &str) {
 }
 
 fn pagar(c: &mut Client, periodos: i64) -> String {
-    let id = admin(c, &enviar_sql("admin", "rep1", &["ana"], periodos)).unwrap();
+    let id = admin(c, &enviar_sql(&por_admin("rep1"), &["ana"], periodos, "USD")).unwrap();
     admin(c, &format!("select approve_payment('{id}')")).unwrap();
     id
 }
@@ -354,8 +413,8 @@ fn acciones_simultaneas_no_se_pisan() {
     for ronda in 0..15 {
         // Los hermanos van en orden contrario para provocar esperas cruzadas.
         let envios = [
-            enviar_sql("admin", "rep1", &["ana", "beto"], 1),
-            enviar_sql("admin", "rep1", &["beto", "ana"], 1),
+            enviar_sql(&por_admin("rep1"), &["ana", "beto"], 1, "USD"),
+            enviar_sql(&por_admin("rep1"), &["beto", "ana"], 1, "USD"),
         ];
         let r = competir(&base, 6, &envios);
         assert_eq!(exitos(&r), 1, "ronda {ronda}: un solo pago en revisión: {r:?}");

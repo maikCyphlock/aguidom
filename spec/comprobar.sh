@@ -13,8 +13,8 @@ tlc() { # nombre, código de salida esperado (0 cumple, 12 viola una regla)
   if [ $r -eq "$2" ]; then echo "ok    $1: $(grep 'distinct states found' "$tmp/$1/salida" | tail -1)"
   else echo "FALLA $1 (código $r)"; tail -40 "$tmp/$1/salida"; return 1; fi
 }
-tlc historial 0 & a=$!; tlc familias 0 & b=$!; tlc parametros 0 & c=$!
-mal=0; for p in $a $b $c; do wait $p || mal=1; done
+tlc historial 0 & a=$!; tlc familias 0 & b=$!; tlc parametros 0 & c=$!; tlc tasas 0 & d=$!
+mal=0; for p in $a $b $c $d; do wait $p || mal=1; done
 # Diseños descartados: aquí TLC tiene que encontrar el fallo.
-for f in intervalo pausa reabrir; do tlc fallos/$f 12 || mal=1; done
+for f in intervalo pausa reabrir tasa; do tlc fallos/$f 12 || mal=1; done
 exit $mal
