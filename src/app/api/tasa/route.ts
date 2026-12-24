@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 // anteriores, así que no hace falta una tarea diaria: se ponen al día al entrar.
 const SOURCE = process.env.BCV_RATES_URL ?? "https://ve.dolarapi.com/v1/historicos/dolares/oficial";
 const EVERY = 30 * 60 * 1000;
-const DAYS = 60;
+const DAYS = 400;
 
 type Quote = { fecha?: string; promedio?: number | null; venta?: number | null };
 let last = 0;

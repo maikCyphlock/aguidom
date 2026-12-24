@@ -2,7 +2,7 @@
 
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { type Backend, ask } from "@/components/admin/api";
-import { money, parseAmount } from "@/components/admin/format";
+import { daysBetween, money, parseAmount } from "@/components/admin/format";
 import { Icon, Notice } from "@/components/admin/ui";
 import { convert, rateOn } from "@/components/payments/rates";
 import { readReceipt } from "@/components/payments/readReceipt";
@@ -13,6 +13,8 @@ import { type PortalData, type PortalSubscription, dueNow, longDate, names } fro
 type Question = "amount" | "currency" | "date" | "reference" | "who" | "method";
 type Answers = { amount?: number; currency?: string; date?: string; reference?: string; who?: string[]; method?: string };
 
+// Más vieja que esto, lo más probable es que eligió la captura equivocada.
+const OLD_DAYS = 45;
 const dayBefore = (iso: string) => new Date(Date.parse(iso) - 864e5).toISOString().slice(0, 10);
 
 /**
@@ -33,6 +35,7 @@ export default function SendPayment({ db, link, data, payable, photo, onClose, o
   const [changing, setChanging] = useState<Question | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [oldIsFine, setOldIsFine] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const top = useRef<HTMLHeadingElement>(null);
 
@@ -75,7 +78,8 @@ export default function SendPayment({ db, link, data, payable, photo, onClose, o
     !method ? "method" : !answers.amount ? "amount" : !currency ? "currency" : !answers.date ? "date"
       : method.requires_reference && !answers.reference ? "reference" : !covered ? "who" : undefined;
   const question = changing ?? missing;
-  const screen = !receipt && error ? "bad-photo" : reading ? "reading" : question ?? "confirm";
+  const old = !oldIsFine && !!answers.date && daysBetween(answers.date, data.today) > OLD_DAYS;
+  const screen = !receipt && error ? "bad-photo" : reading ? "reading" : old && !changing ? "old" : question ?? "confirm";
 
   // Cada pantalla empieza arriba y con el foco en su título, también para lectores de pantalla.
   useEffect(() => { dialog.current?.scrollTo({ top: 0 }); top.current?.focus({ preventScroll: true }); }, [screen]);
@@ -101,7 +105,8 @@ export default function SendPayment({ db, link, data, payable, photo, onClose, o
 
   const title = (text: string) => <h2 ref={top} tabIndex={-1}>{text}</h2>;
   const other = plan === "USD" ? "VES" : "USD";
-  const dueOther = convert(due, plan, other, rate);
+  // Sin la tasa de ese día se propone con la de hoy: nadie que pagó en bolívares debe ver dólares.
+  const dueOther = convert(due, plan, other, rate ?? rateOn(data.rates, data.today)?.rate);
   const suggested = dueOther ?? due;
   const suggestedCurrency = dueOther ? other : plan;
 
@@ -115,6 +120,17 @@ export default function SendPayment({ db, link, data, payable, photo, onClose, o
         <p role="status">Espera un momentito. No tienes que escribir nada.</p>
         <span className="ag-spinner prt__spinner" aria-hidden="true" />
         {receipt && <button className="ag-button ag-button--plain" onClick={() => setReading(false)}>Prefiero escribirlo yo</button>}
+      </>
+    );
+  } else if (screen === "old") {
+    body = (
+      <>
+        {title(`Esta captura es del ${longDate(answers.date!)}`)}
+        <p>Parece un pago viejo. ¿Es la captura correcta?</p>
+        <Photo receipt={receipt} />
+        <button className="ag-button ag-button--primary prt__big" onClick={onClose}>No, elegir otra</button>
+        <button className="ag-button prt__option" onClick={() => setOldIsFine(true)}>Sí, es esta</button>
+        <button className="ag-button ag-button--plain" onClick={() => setChanging("date")}>La fecha está mal</button>
       </>
     );
   } else if (screen === "amount") {

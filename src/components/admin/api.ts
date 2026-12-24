@@ -149,7 +149,7 @@ export async function loadAll(db: Backend): Promise<Data> {
       ask<Data["templates"]>(db.from("message_templates").select("key, body").order("key")),
       ask<Settings>(db.from("settings").select("*").single()),
       ask<AccessLink[]>(db.from("access_links").select("id, representative_id, last_used_at").is("revoked_at", null)),
-      ask<Data["rates"]>(db.from("exchange_rates").select("day, rate, source").order("day", { ascending: false }).order("source", { ascending: false }).limit(90)),
+      ask<Data["rates"]>(db.from("exchange_rates").select("day, rate, source").order("day", { ascending: false }).order("source", { ascending: false }).limit(400)),
     ]);
   return {
     today, subscriptions, pending, history, discounts, plans, methods, reasons, templates, settings, links, rates,
