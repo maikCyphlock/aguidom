@@ -46,5 +46,5 @@ export function reviewMessage(data: Data, payment: Payment) {
 }
 
 /** Abre WhatsApp con el mensaje escrito; quien administra decide si lo envía. */
-export const WhatsApp = ({ href, children }: { href: string | null; children: ReactNode }) =>
-  href && <a className="ag-button ag-button--tinted" href={href} target="_blank" rel="noopener">{children}</a>;
+export const WhatsApp = ({ href, className = "ag-button ag-button--tinted", children }: { href: string | null; className?: string; children: ReactNode }) =>
+  href && <a className={className} href={href} target="_blank" rel="noopener">{children}</a>;

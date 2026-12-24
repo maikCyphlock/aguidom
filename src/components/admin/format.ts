@@ -13,6 +13,15 @@ export const shortDate = (iso: string) =>
 export const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 864e5);
 
+/** Fecha contada en días: "Hoy", "En 5 días", "Hace 3 días". */
+export function fromToday(iso: string, today: string) {
+  const days = daysBetween(today, iso.slice(0, 10));
+  if (days === 0) return "Hoy";
+  if (days === 1) return "Mañana";
+  if (days === -1) return "Ayer";
+  return days > 0 ? `En ${days} días` : `Hace ${-days} días`;
+}
+
 /** Acepta "15,50", "15.50", "5.400" y "5.400,50". Devuelve NaN si no es un número. */
 export const parseAmount = (text: string) => {
   // Un punto seguido de tres cifras separa miles, como se escribe en Venezuela.

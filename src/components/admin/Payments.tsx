@@ -2,9 +2,9 @@
 
 import { type FormEvent, useEffect, useState } from "react";
 import { useAdmin } from "./AdminApp";
-import { type Payment, ask, loadReceipt } from "./api";
+import { type Data, type Payment, ask, loadReceipt } from "./api";
 import { daysBetween, matches, money, shortDate } from "./format";
-import { Avatar, Dialog, DialogActions, Empty, Icon, Input, Notice, PaymentBadge } from "./ui";
+import { Avatar, Badge, Dialog, DialogActions, Empty, Icon, Input, Notice, PaymentBadge } from "./ui";
 import { WhatsApp, reviewMessage } from "./whatsapp";
 
 /** Nombres de los atletas que cubre un pago y de quien lo hizo. */
@@ -19,6 +19,23 @@ function usePeople() {
       representative: data.subscriptions.find((s) => s.representative_id === payment.representative_id)?.representative_name ?? "",
     };
   };
+}
+
+/** Lo que falta para cubrir el pago, si pasa de la diferencia permitida en Ajustes. */
+function shortBy(p: Payment, data: Data) {
+  if (p.credited_amount === null) return 0;
+  const short = Number(p.amount_due) - Number(p.credited_amount);
+  return short > (Number(p.amount_due) * Number(data.settings.underpaid_tolerance)) / 100 ? short : 0;
+}
+
+/** En la lista: si el pago se puede aprobar tranquilo o hay que mirarlo. */
+function Verdict({ payment: p }: { payment: Payment }) {
+  const { data } = useAdmin();
+  const missing = shortBy(p, data);
+  if (data.repeated.has(p.id)) return <Badge value={["danger", "alert", "Repetida"]} />;
+  if (p.credited_amount === null) return <Badge value={["warning", "alert", "Sin tasa"]} />;
+  if (missing) return <Badge value={["warning", "alert", `Faltan ${money(missing, p.currency)}`]} />;
+  return <Badge value={["success", "check", "Monto completo"]} />;
 }
 
 export default function Payments({ mode }: { mode: "review" | "history" }) {
@@ -59,7 +76,7 @@ export default function Payments({ mode }: { mode: "review" | "history" }) {
                       </span>
                       <span className="ag-row__end">
                         {money(p.paid_amount, p.paid_currency)}
-                        {mode === "history" && <PaymentBadge status={p.status} />}
+                        {mode === "history" ? <PaymentBadge status={p.status} /> : <Verdict payment={p} />}
                       </span>
                     </button>
                   </li>
@@ -121,8 +138,8 @@ function Detail({ payment: p, onBack }: { payment: Payment; onBack: () => void }
   const discount = covered.reduce((sum, c) => sum + Number(c.discount_amount), 0);
   const sameCurrency = p.paid_currency === p.currency;
   const noRate = p.credited_amount === null;
-  const short = noRate ? 0 : Number(p.amount_due) - Number(p.credited_amount);
-  const missing = short > (Number(p.amount_due) * Number(data.settings.underpaid_tolerance)) / 100 ? short : 0;
+  const missing = shortBy(p, data);
+  const repeated = data.repeated.has(p.id);
   const reopen = () => ask(db.rpc("reopen_payment", { p_payment_id: p.id }));
 
   return (
@@ -132,36 +149,35 @@ function Detail({ payment: p, onBack }: { payment: Payment; onBack: () => void }
         <div><h2>{athletes}</h2><p className="adm-muted">{representative}</p></div>
         {!open && <PaymentBadge status={p.status} />}
       </div>
-      {open && data.repeated.has(p.id) && <Notice tone="danger">Esta referencia ya aparece en otro pago con el mismo método. Compárala en tu banco antes de aprobar.</Notice>}
-      {open && noRate && <Notice tone="warning">Falta la tasa del {shortDate(p.paid_on)}. Escríbela en Ajustes, Tasa del día, para poder aprobar.</Notice>}
-      {open && missing > 0 && <Notice tone="warning">Pagó {money(missing, p.currency)} menos de lo que toca.</Notice>}
+      {open && repeated && <Notice tone="danger">Referencia repetida. Compárala en tu banco.</Notice>}
+      {open && noRate && <Notice tone="warning">Falta la tasa del {shortDate(p.paid_on)}. Escríbela en Ajustes, Tasa del día.</Notice>}
       {p.rejection_reason && <Notice tone="danger">{p.rejection_reason}</Notice>}
+      <div className="adm-match" data-ok={!noRate && !missing}>
+        <div><small>Pagó</small><strong>{noRate ? money(p.paid_amount, p.paid_currency) : money(Number(p.credited_amount), p.currency)}</strong></div>
+        <span className="adm-match__mark">{noRate || missing ? "!" : <Icon name="check" />}</span>
+        <div><small>Le toca</small><strong>{money(p.amount_due, p.currency)}</strong></div>
+        {missing > 0 && <p className="adm-match__short">Faltan {money(missing, p.currency)}</p>}
+        {!sameCurrency && !noRate && <p>{money(p.paid_amount, p.paid_currency)} a {money(Number(p.exchange_rate), "VES")} por dólar{p.rate_day !== p.paid_on && `, tasa del ${shortDate(p.rate_day!)}`}</p>}
+        {discount > 0 && <p>Con {money(discount, p.currency)} de descuento</p>}
+      </div>
       <Receipt payment={p} />
-      <dl className="adm-facts">
-        <div><dt>Pagó</dt><dd>{money(p.paid_amount, p.paid_currency)}</dd></div>
-        <div><dt>Le toca</dt><dd>{money(p.amount_due, p.currency)}{discount > 0 && ` (con ${money(discount, p.currency)} de descuento)`}</dd></div>
-        {!sameCurrency && !noRate && (
-          <>
-            <div><dt>Abona</dt><dd>{money(Number(p.credited_amount), p.currency)}</dd></div>
-            <div><dt>Tasa del {shortDate(p.rate_day!)}</dt><dd>{money(Number(p.exchange_rate), "VES")} por dólar</dd></div>
-          </>
-        )}
-        <div><dt>Método</dt><dd>{p.method_name}</dd></div>
-        {p.reference && <div><dt>Referencia</dt><dd>{p.reference}</dd></div>}
-        <div><dt>Fecha del pago</dt><dd>{shortDate(p.paid_on)}</dd></div>
-        {covered.map((c) => (
-          <div key={c.subscription_id}>
-            <dt>{c.sub?.athlete_name ?? "Atleta"}</dt>
-            <dd>{c.periods === 1 ? "1 período" : `${c.periods} períodos`}{c.period_end && `, hasta el ${shortDate(c.period_end)}`}</dd>
-          </div>
+      <ul className="adm-chips" aria-label="Datos del pago">
+        <li className="adm-chip"><Icon name="bank" /><span className="adm-sr">Método </span>{p.method_name}</li>
+        {p.reference && <li className={`adm-chip${open && repeated ? " adm-chip--danger" : ""}`}><Icon name="hash" /><span className="adm-sr">Referencia </span>{p.reference}</li>}
+        <li className="adm-chip"><Icon name="day" /><span className="adm-sr">Fecha del pago </span>{shortDate(p.paid_on)}</li>
+        {covered.filter((c) => covered.length > 1 || c.periods > 1 || c.period_end).map((c) => (
+          <li key={c.subscription_id} className="adm-chip">
+            <Icon name="check" />
+            <span>{c.sub?.athlete_name ?? "Atleta"}<small>{c.periods === 1 ? "1 período" : `${c.periods} períodos`}{c.period_end && `, hasta el ${shortDate(c.period_end)}`}</small></span>
+          </li>
         ))}
-      </dl>
+      </ul>
       {open ? (
         <div className="adm-actions adm-actions--fill">
-          <button className="ag-button ag-button--danger" disabled={busy} onClick={() => setRejecting(true)}>Rechazar</button>
+          <button className="ag-button ag-button--danger" disabled={busy} onClick={() => setRejecting(true)}><Icon name="x" />Rechazar</button>
           <button className="ag-button ag-button--primary" disabled={busy} onClick={() => act(
             () => ask(db.rpc("approve_payment", { p_payment_id: p.id })), "Pago aprobado", { label: "Deshacer", run: reopen }, p.id,
-          )}>Aprobar</button>
+          )}><Icon name="check" />Aprobar</button>
         </div>
       ) : (
         <div className="adm-actions">
@@ -193,7 +209,7 @@ function Receipt({ payment }: { payment: Payment }) {
   }, [db, payment.id]);
 
   if (state === "loading") return <p className="adm-muted" role="status">Cargando comprobante…</p>;
-  if (state === "none") return <p className="adm-muted">Este pago no tiene foto.</p>;
+  if (state === "none") return <p className="adm-nophoto"><Icon name="image" />Sin foto</p>;
   if (state === "failed") return <Notice tone="danger">No pudimos cargar el comprobante. Vuelve a abrir el pago.</Notice>;
   return (
     <a href={state.url} target="_blank" rel="noopener" className={state.pdf ? "ag-button" : undefined}>
