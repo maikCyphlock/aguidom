@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { type Backend, type BillingState, type Method, type Payment, ask, connect } from "@/components/admin/api";
 import { daysBetween, money, shortDate } from "@/components/admin/format";
-import { BillingBadge, Icon, Notice, PaymentBadge } from "@/components/admin/ui";
+import { Icon, Notice, PaymentBadge } from "@/components/admin/ui";
 import { type Rate, convert, rateOn, syncRates } from "@/components/payments/rates";
-import UploadPayment from "./UploadPayment";
+import { preloadReader } from "@/components/payments/readReceipt";
+import SendPayment, { photoMethods } from "./SendPayment";
 
 export type PortalSubscription = {
   id: string;
@@ -35,13 +36,19 @@ export type PortalData = {
 const CLUB_WHATSAPP = "https://wa.me/584262499393";
 const LINK = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+export const names = (list: string[]) => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} y ${list[list.length - 1]}`);
+
+/** "11 de enero" */
+export const longDate = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("es-VE", { day: "numeric", month: "long", timeZone: "UTC" });
+
 type State = { kind: "loading" | "no-link" | "bad-link" | "offline" } | { kind: "ready"; data: PortalData };
 
 export default function Portal({ url, publishableKey }: { url: string; publishableKey: string }) {
   const db = useMemo<Backend | null>(() => (url && publishableKey ? connect(url, publishableKey) : null), [url, publishableKey]);
   const [link, setLink] = useState("");
   const [state, setState] = useState<State>({ kind: "loading" });
-  const [uploading, setUploading] = useState(false);
+  const [photo, setPhoto] = useState<File | null>(null);
   const [sent, setSent] = useState(false);
 
   const load = useCallback(async () => {
@@ -63,7 +70,7 @@ export default function Portal({ url, publishableKey }: { url: string; publishab
     void load();
     void syncRates().then((news) => { if (news) void load(); });
     const onVisible = () => { if (document.visibilityState === "visible") void load(); };
-    const onHash = () => { setSent(false); setUploading(false); setState({ kind: "loading" }); void load(); };
+    const onHash = () => { setSent(false); setPhoto(null); setState({ kind: "loading" }); void load(); };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("hashchange", onHash);
     return () => {
@@ -71,6 +78,10 @@ export default function Portal({ url, publishableKey }: { url: string; publishab
       window.removeEventListener("hashchange", onHash);
     };
   }, [load]);
+
+  // El lector se descarga mientras la persona mira la pantalla.
+  const canRead = state.kind === "ready";
+  useEffect(() => { if (canRead) void preloadReader().catch(() => {}); }, [canRead]);
 
   if (state.kind === "loading") return <main className="adm-login"><p className="adm-muted" role="status">Cargando…</p></main>;
   if (state.kind !== "ready") {
@@ -92,97 +103,128 @@ export default function Portal({ url, publishableKey }: { url: string; publishab
 
   const { data } = state;
   const payable = data.subscriptions.filter((s) => s.status === "active" && !s.has_pending_payment);
-  const last = data.payments[0];
-  const canPay = payable.length > 0 && data.methods.length > 0;
+  const waiting = data.subscriptions.filter((s) => s.has_pending_payment);
+  const rejected = data.payments[0]?.status === "rejected" ? data.payments[0] : null;
+  const canPay = payable.length > 0 && data.methods.length > 0 && db;
 
   return (
     <main className="prt">
       <h1>Hola, {data.representative_name.trim().split(/\s+/)[0]}</h1>
-      <div role="status">{sent && <Notice>Recibimos tu comprobante. Cuando el club lo revise, aquí verás el resultado.</Notice>}</div>
-      {last?.status === "rejected" && (
-        <Notice tone="danger">No pudimos aprobar tu último pago: {last.rejection_reason}. Revísalo y sube el comprobante otra vez.</Notice>
-      )}
-      {data.subscriptions.length === 0 && <Notice>No tienes atletas con suscripción activa. Escríbele al club si crees que es un error.</Notice>}
-      {data.subscriptions.map((s) => <AthleteCard key={s.id} sub={s} today={data.today} rate={rateOn(data.rates, data.today)?.rate} />)}
-      {canPay && (
-        <button className="ag-button ag-button--primary ag-button--block prt__cta" onClick={() => { setSent(false); setUploading(true); }}>
-          <Icon name="up" />Subir comprobante
-        </button>
-      )}
+      <div role="status">
+        {waiting.length > 0 && (
+          <div className="prt__done">
+            <Icon name="check" />
+            <strong>{sent ? "¡Listo! Ya lo recibimos" : "Estamos revisando tu pago"}</strong>
+            <span>No tienes que hacer nada más.{payable.length > 0 && ` Es el pago de ${names(waiting.map((s) => s.athlete_name))}.`}</span>
+          </div>
+        )}
+      </div>
+      {rejected && waiting.length === 0 && <Notice tone="danger">Tu último pago no pasó: {rejected.rejection_reason}. Manda la captura otra vez.</Notice>}
+      {data.subscriptions.length === 0 && <Notice>No tienes atletas inscritos ahora. Escríbele al club si crees que es un error.</Notice>}
 
-      {data.methods.some((m) => m.details) && (
+      {payable.length > 0 && <Due subs={payable} data={data} />}
+      {canPay && (
         <>
-          <h2>Datos para pagar</h2>
-          {data.methods.filter((m) => m.details).map((m) => (
-            <div key={m.id} className="adm-card prt__card"><strong>{m.name}</strong><p className="prt__details">{m.details}</p></div>
-          ))}
+          <Accounts data={data} />
+          <section className="prt__step">
+            <h2>{photoMethods(data).some((m) => m.details) ? "2. Manda la captura" : "Manda la captura"}</h2>
+            <label className="ag-button ag-button--primary prt__big prt__pick">
+              <Icon name="up" />Mandar la captura
+              <input type="file" accept="image/*,application/pdf" onChange={(e) => { setSent(false); setPhoto(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+            </label>
+          </section>
         </>
       )}
 
+      {data.subscriptions.some((s) => s.status === "paused") && (
+        <p className="adm-muted">{names(data.subscriptions.filter((s) => s.status === "paused").map((s) => s.athlete_name))}: en pausa, por ahora no se cobra.</p>
+      )}
       {data.payments.length > 0 && (
-        <>
-          <h2>Tus pagos</h2>
+        <details className="prt__old">
+          <summary>Ver mis pagos anteriores</summary>
           <ul className="ag-list">
             {data.payments.map((p) => (
               <li key={p.id}><div className="ag-row">
                 <span className="ag-row__main">
                   <span className="ag-row__title">{money(p.paid_amount, p.paid_currency)}</span>
-                  <span className="ag-row__sub">{shortDate(p.paid_on)}, {p.athletes.join(" y ")}</span>
+                  <span className="ag-row__sub">{shortDate(p.paid_on)}, {names(p.athletes)}</span>
                   {p.reference && <span className="ag-row__sub">Referencia {p.reference}</span>}
                 </span>
                 <PaymentBadge status={p.status} />
               </div></li>
             ))}
           </ul>
-        </>
+        </details>
       )}
-      <a className="ag-button ag-button--plain" href={CLUB_WHATSAPP}>¿Dudas? Escribe al club</a>
+      <a className="ag-button prt__help" href={CLUB_WHATSAPP}>¿Necesitas ayuda? Escríbenos</a>
 
-      {uploading && db && (
-        <UploadPayment db={db} link={link} data={data} payable={payable} onClose={() => setUploading(false)}
-          onSent={async () => { await load(); setUploading(false); setSent(true); window.scrollTo({ top: 0 }); }} />
+      {photo && canPay && (
+        <SendPayment key={`${photo.name}${photo.lastModified}`} db={db} link={link} data={data} payable={payable} photo={photo} onClose={() => setPhoto(null)}
+          onSent={async () => { setSent(true); await load(); setPhoto(null); window.scrollTo({ top: 0 }); }} />
       )}
     </main>
   );
 }
 
-const LANE = { x: 9, y: 9, width: 282, height: 114, rx: 57, pathLength: 100 };
+/** A quiénes les toca pagar ya. Si todos están al día, son todos: es su próximo pago. */
+export function dueNow(subs: PortalSubscription[]) {
+  const now = subs.filter((s) => s.billing_state !== "up_to_date");
+  return now.length > 0 ? now : subs;
+}
 
-function AthleteCard({ sub: s, today, rate }: { sub: PortalSubscription; today: string; rate?: number }) {
-  const days = daysBetween(today, s.next_due_on);
-  const left = Math.max(0, Math.min(100, (days / (s.interval_months * 30)) * 100));
-  const tone = days < 0 ? " ag-track--danger" : s.billing_state === "due_soon" ? " ag-track--warning" : "";
-  const [quote] = s.quotes;
-  const bolivars = s.currency === "USD" ? convert(quote.amount_due, "USD", "VES", rate) : undefined;
-  const label = days < 0 ? "de atraso" : days === 1 ? "restante" : "restantes";
+/** Una sola cifra grande: lo que toca pagar hoy entre todos, y hasta cuándo. */
+function Due({ subs, data }: { subs: PortalSubscription[]; data: PortalData }) {
+  const plan = subs[0].currency;
+  const same = subs.filter((s) => s.currency === plan);
+  const list = dueNow(same);
+  const upToDate = list.every((s) => s.billing_state === "up_to_date");
+  const total = list.reduce((sum, s) => sum + Number(s.quotes[0].amount_due), 0);
+  const bolivars = plan === "USD" ? convert(total, "USD", "VES", rateOn(data.rates, data.today)?.rate) : undefined;
 
   return (
-    <article className="ag-widget">
-      <div className="ag-widget__head">
-        <span className="prt__name">{s.athlete_name}</span>
-        {s.has_pending_payment ? <PaymentBadge status="pending" /> : <BillingBadge state={s.billing_state} />}
-      </div>
-      {s.status === "active" && (
-        <div className={`ag-track${tone}`}>
-          <svg viewBox="0 0 300 132" aria-hidden="true">
-            <rect className="ag-track__lane" {...LANE} />
-            {days > 0 && <rect className="ag-track__run" {...LANE} strokeDasharray={`${left} 100`} />}
-            {days > 0 && <rect className="ag-track__dot" {...LANE} strokeDasharray=".01 200" strokeDashoffset={-left} />}
-            <rect className="ag-track__line" x="23" y="23" width="254" height="86" rx="43" />
-          </svg>
-          <div className="ag-track__label">
-            {days === 0 ? <strong>Hoy</strong> : <strong>{Math.abs(days)}</strong>}
-            {days === 0 ? "vence" : `${Math.abs(days) === 1 ? "día" : "días"} ${label}`}
-          </div>
-        </div>
-      )}
-      <div className="ag-widget__head">
-        <span>{s.status === "paused" ? "En pausa: por ahora no se cobra" : `${days < 0 ? "Venció" : "Vence"} el ${shortDate(s.next_due_on)}`}</span>
-        {s.status === "active" && (
-          <span>{money(quote.amount_due, s.currency)}{quote.discount_amount > 0 && " con descuento"}</span>
-        )}
-      </div>
-      {s.status === "active" && bolivars !== undefined && <p className="prt__rate">Hoy son <strong>{money(bolivars, "VES")}</strong> a la tasa del BCV</p>}
+    <article className="ag-widget prt__due">
+      <span>{upToDate ? "Estás al día. Tu próximo pago" : "Te toca pagar"}</span>
+      <strong className="ag-widget__number">{money(bolivars ?? total, bolivars === undefined ? plan : "VES")}</strong>
+      {bolivars !== undefined && <span>Son {money(total, "USD")} a la tasa de hoy</span>}
+      <ul>
+        {list.map((s) => {
+          const days = daysBetween(data.today, s.next_due_on);
+          return (
+            <li key={s.id} data-late={days < 0}>
+              <b>{s.athlete_name}</b>: {days < 0 ? `venció el ${longDate(s.next_due_on)}` : days === 0 ? "vence hoy" : `hasta el ${longDate(s.next_due_on)}`}
+            </li>
+          );
+        })}
+      </ul>
     </article>
+  );
+}
+
+/** Los datos para pagar, uno por línea y cada uno con su botón de copiar. */
+function Accounts({ data }: { data: PortalData }) {
+  const [copied, setCopied] = useState("");
+  const methods = photoMethods(data).filter((m) => m.details);
+  if (methods.length === 0) return null;
+  return (
+    <section className="prt__step">
+      <h2>1. Paga con estos datos</h2>
+      {methods.map((m) => (
+        <div key={m.id} className="adm-card prt__card">
+          <h3>{m.name}</h3>
+          {m.details.split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
+            const [, label, value] = line.match(/^([^:]{1,30}):\s*(.+)$/) ?? [null, "", line];
+            const id = `${m.id}${line}`;
+            return (
+              <div key={id} className="prt__line">
+                <span>{label && <small>{label}</small>}<b>{value}</b></span>
+                <button className="ag-button" aria-label={`Copiar ${label || value}`} onClick={() => {
+                  void navigator.clipboard.writeText(value).then(() => setCopied(id)).catch(() => {});
+                }}>{copied === id ? "Copiado" : "Copiar"}</button>
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </section>
   );
 }
