@@ -1,7 +1,7 @@
 import React from "react";
 import { FC } from "react";
 import { allDocs } from "contentlayer/generated";
-import InstagramClient from '../../components/instagramClient'
+import InstagramClient from '@/components/instagramClient'
 interface pageProps {
   params: { slug: string };
 }

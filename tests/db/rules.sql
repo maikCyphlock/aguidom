@@ -105,15 +105,23 @@ select approve_payment(:'pago');
 select pg_temp.eq('aprobar mueve un mes', (select next_due_on from subscriptions where id = :'ana'),
   add_months) from (select (:'antes'::date + interval '1 month')::date as add_months) t;
 select pg_temp.fails('no se aprueba dos veces', format('select approve_payment(%L)', :'pago'), 'ya fue revisado');
-select revert_approval(:'pago', 'Me equivoqué');
+select reopen_payment(:'pago');
+select pg_temp.eq('deshacer devuelve el pago a la cola', (select status from payments where id = :'pago'), 'pending'::payment_status);
 select pg_temp.eq('deshacer devuelve la fecha', (select next_due_on from subscriptions where id = :'ana'), :'antes'::date);
 
+select reject_payment(:'pago', 'Me equivoqué');
 select submit_admin_payment('10000000-0000-0000-0000-000000000001', jsonb_build_array(jsonb_build_object('subscription_id', :'ana')),
   :'efectivo', 20, 'USD', club_today()) as pago2 \gset
 select pg_temp.eq('admin carga efectivo sin foto', (select source from payments where id = :'pago2'), 'admin');
 select pg_temp.fails('rechazar exige motivo', format('select reject_payment(%L, '' '')', :'pago2'), 'motivo');
 select reject_payment(:'pago2', 'El monto no coincide');
 select pg_temp.eq('rechazar no mueve la fecha', (select next_due_on from subscriptions where id = :'ana'), :'antes'::date);
+
+select pg_temp.eq('un rechazo se puede reabrir', (select status from payments, reopen_payment(:'pago2') where id = :'pago2'), 'rejected'::payment_status);
+select pg_temp.fails('no se reabre si hay otro en revisión', format('select reopen_payment(%L)', :'pago'), 'otro pago en revisión');
+select register_athlete('Dani', :'plan', club_today(), null, 'Rep Tres', '3') as dani \gset
+select pg_temp.eq('alta completa', (select representative_name from subscription_overview where id = :'dani'), 'Rep Tres');
+select pg_temp.fails('alta sin teléfono no deja restos', format('select register_athlete(''X'', %L, current_date, null, ''Rep X'', '''')', :'plan'), 'check');
 
 select set_subscription_status(:'ana', 'paused');
 select set_subscription_status(:'ana', 'active', club_today() + 3);

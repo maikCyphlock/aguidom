@@ -1,0 +1,153 @@
+import { createClient } from "@aws-amplifygen3/backend-client-js";
+
+export type Backend = ReturnType<typeof connect>;
+
+export const connect = (url: string, key: string) =>
+  createClient(url, key, { auth: { locale: "es" } });
+
+export type BillingState = "up_to_date" | "due_soon" | "grace" | "overdue" | "paused" | "cancelled";
+
+export type Subscription = {
+  id: string;
+  athlete_id: string;
+  athlete_name: string;
+  representative_id: string;
+  representative_name: string;
+  phone: string;
+  plan_id: string;
+  plan_name: string;
+  status: "active" | "paused" | "cancelled";
+  next_due_on: string;
+  list_amount: number;
+  discount_amount: number;
+  amount_due: number;
+  currency: string;
+  billing_state: BillingState;
+  has_pending_payment: boolean;
+};
+
+export type Payment = {
+  id: string;
+  representative_id: string;
+  status: "pending" | "approved" | "rejected";
+  source: "portal" | "admin";
+  method_id: string;
+  method_name: string;
+  reference: string | null;
+  amount_due: number;
+  currency: string;
+  paid_amount: number;
+  paid_currency: string;
+  paid_on: string;
+  submitted_at: string;
+  reviewed_at: string | null;
+  rejection_reason: string | null;
+  payment_items: {
+    subscription_id: string;
+    periods: number;
+    amount_due: number;
+    discount_amount: number;
+    period_end: string | null;
+  }[];
+};
+
+export type Discount = {
+  id: string;
+  subscription_id: string;
+  kind: "percent" | "fixed";
+  value: number;
+  reason: string;
+  starts_on: string;
+  ends_on: string | null;
+};
+
+export type Plan = {
+  id: string;
+  name: string;
+  price: number;
+  currency: string;
+  interval_months: number;
+  active: boolean;
+};
+
+export type Method = {
+  id: string;
+  name: string;
+  details: string;
+  requires_reference: boolean;
+  requires_receipt: boolean;
+  active: boolean;
+};
+
+export type Settings = {
+  timezone: string;
+  cutoff_day: number | null;
+  grace_days: number;
+  due_soon_days: number;
+};
+
+export type Data = {
+  today: string;
+  subscriptions: Subscription[];
+  pending: Payment[];
+  repeated: Set<string>;
+  history: Payment[];
+  discounts: Discount[];
+  plans: Plan[];
+  methods: Method[];
+  reasons: { id: string; label: string; active: boolean }[];
+  templates: { key: string; body: string }[];
+  settings: Settings;
+};
+
+type Result = PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>;
+
+/** Los errores que lanza la base ya vienen en español; el resto se traduce. */
+export async function ask<T>(request: Result): Promise<T> {
+  const { data, error } = await request;
+  if (!error) return data as T;
+  if (error.code === "P0001" || error.code === "42501") throw new Error(error.message);
+  if (error.code === "23505") throw new Error("Ya existe un registro igual.");
+  if (error.code === "23503") throw new Error("No se puede borrar porque ya se está usando. Desactívalo.");
+  if (error.code === "23514" || error.code === "22P02") throw new Error("Revisa los datos: hay un valor que no es válido.");
+  console.error(error);
+  throw new Error("No pudimos completar la acción. Revisa tu conexión e intenta de nuevo.");
+}
+
+const ITEMS = "*, payment_items(subscription_id, periods, amount_due, discount_amount, period_end)";
+const HISTORY_LIMIT = 200;
+
+export async function loadAll(db: Backend): Promise<Data> {
+  const [today, subscriptions, pending, queue, history, discounts, plans, methods, reasons, templates, settings] =
+    await Promise.all([
+      ask<string>(db.rpc("club_today")),
+      ask<Subscription[]>(db.from("subscription_overview").select("*").order("next_due_on")),
+      ask<Payment[]>(db.from("payments").select(ITEMS).eq("status", "pending").order("submitted_at")),
+      ask<{ id: string }[]>(db.from("payment_queue").select("id").eq("reference_repeated", true)),
+      ask<Payment[]>(
+        db.from("payments").select(ITEMS).neq("status", "pending").order("reviewed_at", { ascending: false }).limit(HISTORY_LIMIT),
+      ),
+      ask<Discount[]>(db.from("discounts").select("*").order("starts_on")),
+      ask<Plan[]>(db.from("plans").select("*").order("name")),
+      ask<Method[]>(db.from("payment_methods").select("*").order("name")),
+      ask<Data["reasons"]>(db.from("rejection_reasons").select("*").order("label")),
+      ask<Data["templates"]>(db.from("message_templates").select("key, body").order("key")),
+      ask<Settings>(db.from("settings").select("*").single()),
+    ]);
+  return {
+    today, subscriptions, pending, history, discounts, plans, methods, reasons, templates, settings,
+    repeated: new Set(queue.map((row) => row.id)),
+  };
+}
+
+/** PostgREST entrega bytea como texto hexadecimal con prefijo \x. */
+export async function loadReceipt(db: Backend, paymentId: string): Promise<Blob | null> {
+  const row = await ask<{ content_type: string; data: string } | null>(
+    db.from("receipts").select("content_type, data").eq("payment_id", paymentId).maybeSingle(),
+  );
+  if (!row) return null;
+  const hex = row.data.slice(2);
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
+  return new Blob([bytes], { type: row.content_type });
+}

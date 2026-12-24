@@ -69,7 +69,7 @@ create table payment_methods (
   id uuid primary key default gen_random_uuid(),
   name text not null unique,
   -- Lo que ve el representante: banco, teléfono, cédula, etc.
-  details jsonb not null default '{}' check (jsonb_typeof(details) = 'object'),
+  details text not null default '',
   requires_reference boolean not null default true,
   requires_receipt boolean not null default true,
   active boolean not null default true
@@ -416,35 +416,47 @@ begin
   if not found then raise exception 'El pago no existe o ya fue revisado'; end if;
 end $$;
 
--- Deshace una aprobación equivocada y devuelve el vencimiento a donde estaba.
--- Solo si no hay otro movimiento posterior en esas suscripciones.
-create function revert_approval(p_payment_id uuid, p_reason text) returns void
+-- Devuelve a la cola un pago ya revisado. Si estaba aprobado, el vencimiento
+-- vuelve a donde estaba, siempre que no haya otro movimiento posterior.
+create function reopen_payment(p_payment_id uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
+  previous public.payment_status;
   item record;
 begin
   if not public.is_admin() then raise exception 'No autorizado' using errcode = '42501'; end if;
-  if coalesce(btrim(p_reason), '') = '' then raise exception 'Indica el motivo'; end if;
 
-  update public.payments
-    set status = 'rejected', rejection_reason = btrim(p_reason),
-        reviewed_by = auth.uid(), reviewed_at = now()
-    where id = p_payment_id and status = 'approved';
-  if not found then raise exception 'El pago no existe o no está aprobado'; end if;
+  select status into previous from public.payments where id = p_payment_id for update;
+  if not found then raise exception 'El pago no existe'; end if;
+  if previous = 'pending' then raise exception 'Este pago ya está en revisión'; end if;
 
   for item in
-    select i.subscription_id, i.period_start, i.period_end, s.next_due_on
+    select i.id, i.subscription_id, i.period_start, i.period_end, s.next_due_on
     from public.payment_items i
     join public.subscriptions s on s.id = i.subscription_id
     where i.payment_id = p_payment_id
     order by i.subscription_id
     for update of s
   loop
-    if item.next_due_on <> item.period_end then
-      raise exception 'Hay un movimiento posterior; deshazlo primero';
+    if exists (
+      select 1 from public.payment_items i
+      join public.payments p on p.id = i.payment_id
+      where i.subscription_id = item.subscription_id and p.status = 'pending'
+    ) then
+      raise exception 'Este atleta ya tiene otro pago en revisión';
     end if;
-    update public.subscriptions set next_due_on = item.period_start where id = item.subscription_id;
+    if previous = 'approved' then
+      if item.next_due_on <> item.period_end then
+        raise exception 'Hay un movimiento posterior; deshazlo primero';
+      end if;
+      update public.subscriptions set next_due_on = item.period_start where id = item.subscription_id;
+      update public.payment_items set period_start = null, period_end = null where id = item.id;
+    end if;
   end loop;
+
+  update public.payments
+    set status = 'pending', rejection_reason = null, reviewed_by = null, reviewed_at = null
+    where id = p_payment_id;
 end $$;
 
 create function create_subscription(p_athlete_id uuid, p_plan_id uuid, p_starts_on date) returns uuid
@@ -457,6 +469,28 @@ begin
     returning id into new_id;
   if new_id is null then raise exception 'El plan no está disponible'; end if;
   return new_id;
+end $$;
+
+-- Alta completa en un solo paso. Sin p_representative_id crea al representante.
+create function register_athlete(
+  p_athlete_name text, p_plan_id uuid, p_starts_on date,
+  p_representative_id uuid default null,
+  p_representative_name text default null, p_phone text default null,
+  p_birth_date date default null
+) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  rep_id uuid := p_representative_id;
+  new_athlete uuid;
+begin
+  if not public.is_admin() then raise exception 'No autorizado' using errcode = '42501'; end if;
+  if rep_id is null then
+    insert into public.representatives (full_name, phone)
+      values (btrim(p_representative_name), btrim(p_phone)) returning id into rep_id;
+  end if;
+  insert into public.athletes (representative_id, full_name, birth_date)
+    values (rep_id, btrim(p_athlete_name), p_birth_date) returning id into new_athlete;
+  return public.create_subscription(new_athlete, p_plan_id, p_starts_on);
 end $$;
 
 -- Pausar, cancelar o reactivar. Al reactivar, el próximo pago toca en
@@ -568,8 +602,9 @@ grant execute on function quote_subscription(uuid, int) to authenticated, servic
 grant execute on function submit_portal_payment(uuid, jsonb, uuid, numeric, text, date, text, text, text) to service_role;
 grant execute on function submit_admin_payment(uuid, jsonb, uuid, numeric, text, date, text, text, text) to authenticated;
 revoke all on schema private from public;
-grant execute on function approve_payment(uuid), reject_payment(uuid, text), revert_approval(uuid, text),
+grant execute on function approve_payment(uuid), reject_payment(uuid, text), reopen_payment(uuid),
   create_subscription(uuid, uuid, date),
+  register_athlete(text, uuid, date, uuid, text, text, date),
   set_subscription_status(uuid, subscription_status, date) to authenticated;
 grant select, insert, update, delete on all tables in schema public to service_role;
 
