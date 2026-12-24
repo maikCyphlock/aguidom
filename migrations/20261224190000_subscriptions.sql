@@ -10,7 +10,7 @@ create type discount_kind as enum ('percent', 'fixed');
 -- Personas ------------------------------------------------------------------
 
 create table admins (
-  user_id uuid primary key references auth.users (id) on delete cascade,
+  user_id text primary key references auth."user" (id) on delete cascade,
   created_at timestamptz not null default now()
 );
 
@@ -130,7 +130,6 @@ create table payments (
   method_id uuid not null references payment_methods (id),
   method_name text not null,
   reference text,
-  receipt_path text,
   amount_due numeric(12, 2) not null check (amount_due >= 0),
   currency text not null,
   -- Lo que se transfirió, que puede ser en bolívares.
@@ -138,7 +137,7 @@ create table payments (
   paid_currency text not null check (paid_currency ~ '^[A-Z]{3}$'),
   paid_on date not null,
   submitted_at timestamptz not null default now(),
-  reviewed_by uuid references auth.users (id) on delete set null,
+  reviewed_by text references auth."user" (id) on delete set null,
   reviewed_at timestamptz,
   rejection_reason text,
   check ((status = 'pending') = (reviewed_at is null)),
@@ -147,6 +146,14 @@ create table payments (
 create index on payments (status, submitted_at);
 create index on payments (representative_id);
 create index on payments (reference);
+
+-- Fotos en la base y no en S3, para no salir del plan gratis. Van aparte para
+-- que listar pagos no las cargue. El navegador las comprime antes de subirlas.
+create table receipts (
+  payment_id uuid primary key references payments (id) on delete cascade,
+  content_type text not null check (content_type in ('image/jpeg', 'image/png', 'image/webp', 'application/pdf')),
+  data bytea not null check (octet_length(data) between 1 and 512000)
+);
 
 create table payment_items (
   id uuid primary key default gen_random_uuid(),
@@ -168,7 +175,7 @@ create index on payment_items (subscription_id);
 create table audit_log (
   id bigint generated always as identity primary key,
   at timestamptz not null default now(),
-  actor uuid,
+  actor text,
   table_name text not null,
   action text not null,
   old_row jsonb,
@@ -236,21 +243,24 @@ language sql stable security definer set search_path = '' as $$
   select sum(price), sum(discount), sum(price - discount), min(priced.currency) from priced;
 $$;
 
--- La usan el portal (servidor, con service_role) y el panel (administrador).
+-- Núcleo común del portal y del panel. No se llama directo: cada entrada de
+-- abajo decide quién puede usarla.
 -- items: [{"subscription_id": "...", "periods": 1}]
-create function submit_payment(
+create schema private;
+create function private.submit_payment(
+  by_admin boolean,
   p_representative_id uuid,
   p_items jsonb,
   p_method_id uuid,
   p_paid_amount numeric,
   p_paid_currency text,
   p_paid_on date,
-  p_reference text default null,
-  p_receipt_path text default null
+  p_reference text,
+  p_receipt_type text,
+  p_receipt_base64 text
 ) returns uuid
-language plpgsql security definer set search_path = '' as $$
+language plpgsql set search_path = '' as $$
 declare
-  by_admin boolean := public.is_admin();
   method public.payment_methods;
   sub record;
   quote record;
@@ -259,17 +269,13 @@ declare
   total numeric := 0;
   cur text;
 begin
-  if not by_admin and auth.role() is distinct from 'service_role' then
-    raise exception 'No autorizado' using errcode = '42501';
-  end if;
-
   select * into method from public.payment_methods where id = p_method_id and active;
   if not found then raise exception 'Método de pago no disponible'; end if;
   if method.requires_reference and coalesce(btrim(p_reference), '') = '' then
     raise exception 'Falta la referencia del pago';
   end if;
   -- El administrador puede cargar un pago sin foto (por ejemplo, efectivo).
-  if method.requires_receipt and not by_admin and coalesce(btrim(p_receipt_path), '') = '' then
+  if method.requires_receipt and not by_admin and coalesce(p_receipt_base64, '') = '' then
     raise exception 'Falta la foto del comprobante';
   end if;
   if p_paid_on is null or p_paid_on > public.club_today() then
@@ -280,13 +286,18 @@ begin
   end if;
 
   insert into public.payments (
-    representative_id, source, method_id, method_name, reference, receipt_path,
+    representative_id, source, method_id, method_name, reference,
     amount_due, currency, paid_amount, paid_currency, paid_on
   ) values (
     p_representative_id, case when by_admin then 'admin' else 'portal' end,
-    method.id, method.name, nullif(btrim(p_reference), ''), nullif(btrim(p_receipt_path), ''),
+    method.id, method.name, nullif(btrim(p_reference), ''),
     0, 'USD', p_paid_amount, p_paid_currency, p_paid_on
   ) returning id into new_id;
+
+  if coalesce(p_receipt_base64, '') <> '' then
+    insert into public.receipts (payment_id, content_type, data)
+    values (new_id, p_receipt_type, decode(p_receipt_base64, 'base64'));
+  end if;
 
   for item in
     select x.subscription_id, coalesce(x.periods, 1) as periods
@@ -332,6 +343,29 @@ begin
 
   update public.payments set amount_due = total, currency = cur where id = new_id;
   return new_id;
+end $$;
+
+-- Portal: solo el servidor (service_role), después de validar el enlace.
+create function submit_portal_payment(
+  p_representative_id uuid, p_items jsonb, p_method_id uuid,
+  p_paid_amount numeric, p_paid_currency text, p_paid_on date,
+  p_reference text default null, p_receipt_type text default null, p_receipt_base64 text default null
+) returns uuid
+language sql security definer set search_path = '' as $$
+  select private.submit_payment(false, p_representative_id, p_items, p_method_id,
+    p_paid_amount, p_paid_currency, p_paid_on, p_reference, p_receipt_type, p_receipt_base64);
+$$;
+
+create function submit_admin_payment(
+  p_representative_id uuid, p_items jsonb, p_method_id uuid,
+  p_paid_amount numeric, p_paid_currency text, p_paid_on date,
+  p_reference text default null, p_receipt_type text default null, p_receipt_base64 text default null
+) returns uuid
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then raise exception 'No autorizado' using errcode = '42501'; end if;
+  return private.submit_payment(true, p_representative_id, p_items, p_method_id,
+    p_paid_amount, p_paid_currency, p_paid_on, p_reference, p_receipt_type, p_receipt_base64);
 end $$;
 
 create function approve_payment(p_payment_id uuid) returns void
@@ -510,7 +544,7 @@ declare t text;
 begin
   foreach t in array array['admins', 'representatives', 'athletes', 'access_links', 'settings', 'plans',
     'payment_methods', 'rejection_reasons', 'message_templates', 'subscriptions', 'discounts',
-    'payments', 'payment_items', 'audit_log'] loop
+    'payments', 'payment_items', 'receipts', 'audit_log'] loop
     execute format('alter table %I enable row level security', t);
     execute format('revoke all on %I from anon, authenticated', t);
     execute format('grant select on %I to authenticated', t);
@@ -528,21 +562,16 @@ end $$;
 revoke all on subscription_overview, payment_queue from anon, authenticated;
 grant select on subscription_overview, payment_queue to authenticated;
 
-revoke execute on all functions in schema public from public, anon, authenticated;
+revoke execute on all functions in schema public from public, anon, authenticated, service_role;
 grant execute on function is_admin(), club_today() to authenticated, service_role;
-grant execute on function quote_subscription(uuid, int),
-  submit_payment(uuid, jsonb, uuid, numeric, text, date, text, text) to authenticated, service_role;
+grant execute on function quote_subscription(uuid, int) to authenticated, service_role;
+grant execute on function submit_portal_payment(uuid, jsonb, uuid, numeric, text, date, text, text, text) to service_role;
+grant execute on function submit_admin_payment(uuid, jsonb, uuid, numeric, text, date, text, text, text) to authenticated;
+revoke all on schema private from public;
 grant execute on function approve_payment(uuid), reject_payment(uuid, text), revert_approval(uuid, text),
   create_subscription(uuid, uuid, date),
   set_subscription_status(uuid, subscription_status, date) to authenticated;
 grant select, insert, update, delete on all tables in schema public to service_role;
-
--- Comprobantes: bucket privado, solo imágenes o PDF de hasta 5 MB.
-insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('receipts', 'receipts', false, 5242880, array['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
-create policy receipts_admin on storage.objects for all to authenticated
-  using (bucket_id = 'receipts' and (select public.is_admin()))
-  with check (bucket_id = 'receipts' and (select public.is_admin()));
 
 -- Valores iniciales, todos editables desde el panel. Los datos bancarios se
 -- cargan ahí y no en el repositorio, que es público.

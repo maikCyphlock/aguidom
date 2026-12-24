@@ -45,3 +45,7 @@ next-env.d.ts
 /playwright/.cache/
 .env*
 !.env.example
+/.amplify/
+
+.secrets/
+/amplify.local.json

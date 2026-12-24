@@ -16,7 +16,9 @@ begin
   raise exception 'FALLA %: debió dar error', label;
 end $$;
 
-insert into auth.users values ('00000000-0000-0000-0000-00000000000a'), ('00000000-0000-0000-0000-00000000000b');
+insert into auth."user" (id, name, email, "emailVerified", "createdAt", "updatedAt") values
+  ('00000000-0000-0000-0000-00000000000a', 'Admin', 'admin@example.com', true, now(), now()),
+  ('00000000-0000-0000-0000-00000000000b', 'Otro', 'otro@example.com', true, now(), now());
 insert into admins values ('00000000-0000-0000-0000-00000000000a');
 insert into representatives (id, full_name, phone) values
   ('10000000-0000-0000-0000-000000000001', 'Rep Uno', '1'), ('10000000-0000-0000-0000-000000000002', 'Rep Dos', '2');
@@ -62,26 +64,28 @@ reset role;
 
 -- Portal (servidor)
 set request.uid = '';
-set request.role = 'service_role';
 set role service_role;
-select pg_temp.fails('portal exige foto', format('select submit_payment(%L, %L, %L, 27, ''USD'', club_today(), ''123456'')',
+select pg_temp.fails('portal exige foto', format('select submit_portal_payment(%L, %L, %L, 27, ''USD'', club_today(), ''123456'')',
   '10000000-0000-0000-0000-000000000001', json_build_array(json_build_object('subscription_id', :'ana')), :'movil'), 'foto');
-select pg_temp.fails('no se paga por hijos ajenos', format('select submit_payment(%L, %L, %L, 15, ''USD'', club_today(), ''1'', ''x.jpg'')',
+select pg_temp.fails('no se paga por hijos ajenos', format('select submit_portal_payment(%L, %L, %L, 15, ''USD'', club_today(), ''1'', ''image/jpeg'', ''AAAA'')',
   '10000000-0000-0000-0000-000000000001', json_build_array(json_build_object('subscription_id', :'caro')), :'movil'), 'no es de este representante');
-select submit_payment('10000000-0000-0000-0000-000000000001',
+select submit_portal_payment('10000000-0000-0000-0000-000000000001',
   jsonb_build_array(jsonb_build_object('subscription_id', :'ana'), jsonb_build_object('subscription_id', :'beto')),
-  :'movil', 5400, 'VES', club_today(), '123456', 'x.jpg') as pago \gset
+  :'movil', 5400, 'VES', club_today(), '123456', 'image/jpeg', 'AAAA') as pago \gset
 select pg_temp.eq('un pago cubre a dos hermanos', (select amount_due from payments where id = :'pago'), 27.00);
-select pg_temp.fails('sin envíos dobles', format('select submit_payment(%L, %L, %L, 15, ''USD'', club_today(), ''9'', ''y.jpg'')',
+select pg_temp.fails('sin envíos dobles', format('select submit_portal_payment(%L, %L, %L, 15, ''USD'', club_today(), ''9'', ''image/jpeg'', ''AAAA'')',
   '10000000-0000-0000-0000-000000000001', json_build_array(json_build_object('subscription_id', :'ana')), :'movil'), 'en revisión');
 select pg_temp.fails('el portal no aprueba', format('select approve_payment(%L)', :'pago'), 'permission denied|No autorizado');
 reset role;
 
+select pg_temp.eq('la foto queda guardada', (select octet_length(data) from receipts where payment_id = :'pago'), 3);
+select pg_temp.fails('foto de más de 500 KB', format('insert into receipts values (%L, ''image/png'', decode(repeat(''00'', 600000), ''hex''))', :'pago'), 'check');
 -- Usuario con sesión que no es administrador
 set request.uid = '00000000-0000-0000-0000-00000000000b';
-set request.role = 'authenticated';
 set role authenticated;
 select pg_temp.eq('no admin no ve pagos', (select count(*) from payments), 0::bigint);
+select pg_temp.eq('no admin no ve fotos', (select count(*) from receipts), 0::bigint);
+select pg_temp.fails('no admin no usa la entrada del portal', 'select submit_portal_payment(null, null, null, 1, ''USD'', current_date)', 'permission denied');
 select pg_temp.eq('no admin no ve atletas', (select count(*) from subscription_overview), 0::bigint);
 select pg_temp.fails('no admin no aprueba', format('select approve_payment(%L)', :'pago'), 'No autorizado');
 select pg_temp.fails('no admin no se nombra admin', 'insert into admins values (auth.uid())', 'permission denied');
@@ -104,7 +108,7 @@ select pg_temp.fails('no se aprueba dos veces', format('select approve_payment(%
 select revert_approval(:'pago', 'Me equivoqué');
 select pg_temp.eq('deshacer devuelve la fecha', (select next_due_on from subscriptions where id = :'ana'), :'antes'::date);
 
-select submit_payment('10000000-0000-0000-0000-000000000001', jsonb_build_array(jsonb_build_object('subscription_id', :'ana')),
+select submit_admin_payment('10000000-0000-0000-0000-000000000001', jsonb_build_array(jsonb_build_object('subscription_id', :'ana')),
   :'efectivo', 20, 'USD', club_today()) as pago2 \gset
 select pg_temp.eq('admin carga efectivo sin foto', (select source from payments where id = :'pago2'), 'admin');
 select pg_temp.fails('rechazar exige motivo', format('select reject_payment(%L, '' '')', :'pago2'), 'motivo');
