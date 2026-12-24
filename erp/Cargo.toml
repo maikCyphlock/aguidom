@@ -1,0 +1,42 @@
+[workspace]
+members = ["crates/*"]
+
+[workspace.dependencies]
+chrono = "0.4"
+erp-kernel = { path = "crates/kernel" }
+rusqlite = { version = "0.37", features = ["backup", "bundled", "chrono", "serialize"] }
+
+[package]
+name = "aguidom-erp"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+argon2 = "0.5"
+axum = "0.8"
+chrono.workspace = true
+erp-attendance = { path = "crates/attendance" }
+erp-inventory = { path = "crates/inventory" }
+erp-kernel.workspace = true
+erp-treasury = { path = "crates/treasury" }
+maud = { version = "0.27", features = ["axum"] }
+rand = "0.9"
+rusqlite.workspace = true
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal"] }
+ureq = { version = "3", features = ["json"] }
+
+[dev-dependencies]
+flate2 = "1"
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }
+
+[profile.release]
+lto = "thin"
+strip = true
+
+# SQLite optimizado también en las pruebas, que repiten miles de pasos.
+[profile.dev.package."*"]
+opt-level = 2

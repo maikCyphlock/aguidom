@@ -1,0 +1,10 @@
+[package]
+name = "erp-inventory"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+chrono.workspace = true
+rusqlite.workspace = true
+erp-kernel.workspace = true
