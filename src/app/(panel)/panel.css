@@ -33,7 +33,8 @@ textarea.ag-field__input { min-block-size: 5.5rem; resize: vertical; }
   .adm-split[data-open="true"] > :first-child, .adm-split[data-open="false"] > :last-child { display: none; }
   .adm-back { display: inline-flex; justify-self: start; }
   .adm-bento, .adm-two { grid-template-columns: minmax(0, 1fr); }
-  .adm-tabs { order: 3; inline-size: 100%; }
+  .adm-tabs { inline-size: 100%; }
+  .adm-bar .adm-tabs { order: 3; }
 }
 .adm-toast[popover] { inline-size: auto; block-size: auto; margin: 0; padding: 0; border: 0; background: none; overflow: visible; }
 .adm-toast:not(:popover-open) { display: none; }
@@ -117,4 +118,18 @@ a.ag-button { text-decoration: none; }
   .adm-tile { grid-template-columns: auto 1fr; align-content: center; align-items: center; justify-items: start; gap: 0 .625rem; min-block-size: 3.75rem; padding: .5rem .875rem; text-align: start; }
   .adm-tile .ag-icon { grid-row: span 2; }
   .adm-tile:not(:has(small)) .ag-icon { grid-row: auto; }
+}
+
+/* Interesados: qué toca ahora */
+.adm-next { display: flex; align-items: center; gap: .875rem; }
+.adm-next .ag-icon { inline-size: 1.75rem; block-size: 1.75rem; flex: none; }
+.adm-next > div { display: grid; min-inline-size: 0; }
+.adm-next strong { font-size: 1.375rem; line-height: 1.2; font-stretch: var(--wide); }
+.adm-note { white-space: pre-wrap; overflow-wrap: anywhere; }
+.adm-ask { display: grid; gap: .75rem; padding: 1rem; border-radius: var(--radius); background: hsl(var(--primary-soft)); text-align: center; }
+.adm-count { position: absolute; inset: -.375rem .125rem auto auto; min-inline-size: 1.25rem; padding-inline: .3125rem; border-radius: 999px; background: hsl(var(--destructive)); color: #fff; font-size: .75rem; line-height: 1.25rem; pointer-events: none; }
+@media (max-width: 48rem) { .adm-bar .ag-segmented__item { padding-inline: 0; font-size: .875rem; } }
+@media (max-width: 30rem) {
+  .adm-tiles--three { grid-template-columns: repeat(3, 1fr); }
+  .adm-tiles--three .adm-tile { grid-template-columns: 1fr; justify-items: center; align-content: start; gap: .25rem; padding: .75rem .25rem; text-align: center; }
 }

@@ -93,7 +93,27 @@ export type Settings = {
   due_soon_days: number;
   /** Diferencia, en porcentaje, que no se marca como pago incompleto. */
   underpaid_tolerance: number;
+  /** Días hasta volver a escribirle a un interesado. */
+  follow_up_days: number;
 };
+
+/** Quien preguntó por el club y aún no está inscrito. */
+export type Prospect = {
+  id: string;
+  full_name: string;
+  phone: string;
+  athlete_name: string | null;
+  source_id: string | null;
+  notes: string | null;
+  status: "open" | "enrolled" | "lost";
+  trial_on: string | null;
+  contacted_on: string | null;
+  follow_up_on: string;
+  lost_reason: string | null;
+};
+
+/** Opción editable de una lista corta. */
+export type Label = { id: string; label: string; active: boolean };
 
 /** Enlace vigente del portal de un representante. */
 export type AccessLink = { id: string; representative_id: string; last_used_at: string | null };
@@ -107,7 +127,10 @@ export type Data = {
   discounts: Discount[];
   plans: Plan[];
   methods: Method[];
-  reasons: { id: string; label: string; active: boolean }[];
+  reasons: Label[];
+  prospects: Prospect[];
+  sources: Label[];
+  lostReasons: Label[];
   templates: { key: string; body: string }[];
   settings: Settings;
   links: AccessLink[];
@@ -133,7 +156,7 @@ const ITEMS = "*, payment_items(subscription_id, periods, amount_due, discount_a
 const HISTORY_LIMIT = 200;
 
 export async function loadAll(db: Backend): Promise<Data> {
-  const [today, subscriptions, pending, queue, history, discounts, plans, methods, reasons, templates, settings, links, rates] =
+  const [today, subscriptions, pending, queue, history, discounts, plans, methods, reasons, templates, settings, links, rates, prospects, sources, lostReasons] =
     await Promise.all([
       ask<string>(db.rpc("club_today")),
       ask<Subscription[]>(db.from("subscription_overview").select("*").order("next_due_on")),
@@ -150,9 +173,12 @@ export async function loadAll(db: Backend): Promise<Data> {
       ask<Settings>(db.from("settings").select("*").single()),
       ask<AccessLink[]>(db.from("access_links").select("id, representative_id, last_used_at").is("revoked_at", null)),
       ask<Data["rates"]>(db.from("exchange_rates").select("day, rate, source").order("day", { ascending: false }).order("source", { ascending: false }).limit(400)),
+      ask<Prospect[]>(db.from("prospects").select("*").order("follow_up_on").order("created_at")),
+      ask<Label[]>(db.from("lead_sources").select("*").order("label")),
+      ask<Label[]>(db.from("lost_reasons").select("*").order("label")),
     ]);
   return {
-    today, subscriptions, pending, history, discounts, plans, methods, reasons, templates, settings, links, rates,
+    today, subscriptions, pending, history, discounts, plans, methods, reasons, templates, settings, links, rates, prospects, sources, lostReasons,
     repeated: new Set(queue.map((row) => row.id)),
   };
 }

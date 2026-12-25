@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import type { AccessLink, Data, Payment, Subscription } from "./api";
-import { shortDate } from "./format";
+import type { AccessLink, Data, Payment, Prospect, Subscription } from "./api";
+import { shortDate, weekDay } from "./format";
 
 /** Teléfonos de Venezuela sin código de país, como 0412 1234567, y también internacionales. */
 export function whatsappNumber(phone: string) {
@@ -21,10 +21,24 @@ function message(data: Data, template: string, person: Person, values: Record<st
     enlace: link ? portalUrl(link) : "",
     ...values,
   };
+  return compose(data, template, person.phone, all);
+}
+
+function compose(data: Data, template: string, phone: string, values: Record<string, string>) {
   const body = data.templates.find((t) => t.key === template)?.body ?? "";
   // Una llave mal escrita se deja a la vista, para que se note antes de enviar.
-  const text = body.replace(/\{(\w+)\}/g, (whole, key) => all[key] ?? whole);
-  return `https://wa.me/${whatsappNumber(person.phone)}?text=${encodeURIComponent(text)}`;
+  const text = body.replace(/\{(\w+)\}/g, (whole, key) => values[key] ?? whole);
+  return `https://wa.me/${whatsappNumber(phone)}?text=${encodeURIComponent(text)}`;
+}
+
+/** El mensaje depende de en qué va: primer contacto, prueba acordada, prueba hecha o sin respuesta. */
+export function prospectMessage(data: Data, p: Prospect) {
+  const key = p.trial_on ? (p.trial_on >= data.today ? "trial_reminder" : "trial_after") : p.contacted_on ? "prospect_follow_up" : "prospect_first";
+  return compose(data, key, p.phone, {
+    nombre: p.full_name.trim().split(/\s+/)[0],
+    atleta: p.athlete_name ?? "",
+    prueba: p.trial_on ? weekDay(p.trial_on) : "",
+  });
 }
 
 const subValues = (sub: Subscription) => ({ atleta: sub.athlete_name, vence: shortDate(sub.next_due_on) });
@@ -46,5 +60,5 @@ export function reviewMessage(data: Data, payment: Payment) {
 }
 
 /** Abre WhatsApp con el mensaje escrito; quien administra decide si lo envía. */
-export const WhatsApp = ({ href, className = "ag-button ag-button--tinted", children }: { href: string | null; className?: string; children: ReactNode }) =>
-  href && <a className={className} href={href} target="_blank" rel="noopener">{children}</a>;
+export const WhatsApp = ({ href, className = "ag-button ag-button--tinted", onClick, children }: { href: string | null; className?: string; onClick?: () => void; children: ReactNode }) =>
+  href && <a className={className} href={href} target="_blank" rel="noopener" onClick={onClick}>{children}</a>;

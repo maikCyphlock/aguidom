@@ -5,6 +5,7 @@ import { type Backend, type Data, ask, connect, loadAll } from "./api";
 import { syncRates } from "@/components/payments/rates";
 import Athletes from "./Athletes";
 import Payments from "./Payments";
+import Prospects from "./Prospects";
 import SettingsView from "./Settings";
 import { Input, Notice, Tabs } from "./ui";
 import { reviewMessage } from "./whatsapp";
@@ -103,12 +104,23 @@ function Login({ db, onDone }: { db: Backend; onDone: () => Promise<void> }) {
   );
 }
 
-type View = "review" | "history" | "athletes" | "settings";
+/** Lo que falta revisar y lo ya revisado. */
+function PaymentsView() {
+  const [mode, setMode] = useState<"review" | "history">("review");
+  return (
+    <div className="adm-stack">
+      <Tabs label="Pagos" value={mode} onChange={setMode} options={[["review", "Por revisar"], ["history", "Historial"]]} />
+      <div><Payments key={mode} mode={mode} /></div>
+    </div>
+  );
+}
+
+type View = "payments" | "athletes" | "prospects" | "settings";
 type Toast = { text: string; undo?: Undo; reviewed?: string; tone?: "danger" };
 
 function Panel({ db, onSignOut }: { db: Backend; onSignOut: () => void }) {
   const [data, setData] = useState<Data | null>(null);
-  const [view, setView] = useState<View>("review");
+  const [view, setView] = useState<View>("payments");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState("");
   const [toast, setToast] = useState<Toast | null>(null);
@@ -157,6 +169,7 @@ function Panel({ db, onSignOut }: { db: Backend; onSignOut: () => void }) {
   }, [reload]);
 
   const count = data?.pending.length ?? 0;
+  const toWrite = data?.prospects.filter((p) => p.status === "open" && p.follow_up_on <= data.today).length ?? 0;
   const reviewed = toast?.reviewed && data?.history.find((p) => p.id === toast.reviewed);
   const message = data && reviewed ? reviewMessage(data, reviewed) : null;
   return (
@@ -164,7 +177,7 @@ function Panel({ db, onSignOut }: { db: Backend; onSignOut: () => void }) {
       <header className="adm-bar">
         <h1>Club Aguidom</h1>
         <Tabs label="Sección" value={view} onChange={setView} options={[
-          ["review", count ? `Revisar (${count})` : "Revisar"], ["history", "Historial"], ["athletes", "Atletas"], ["settings", "Ajustes"],
+          ["payments", "Pagos", count], ["athletes", "Atletas"], ["prospects", "Interesados", toWrite], ["settings", "Ajustes"],
         ]} />
         <button className="ag-button ag-button--plain" onClick={onSignOut}>Salir</button>
       </header>
@@ -178,9 +191,9 @@ function Panel({ db, onSignOut }: { db: Backend; onSignOut: () => void }) {
       {data && (
         <Context.Provider value={{ db, data, busy, act }}>
           <main>
-            {view === "review" && <Payments key="review" mode="review" />}
-            {view === "history" && <Payments key="history" mode="history" />}
+            {view === "payments" && <PaymentsView />}
             {view === "athletes" && <Athletes />}
+            {view === "prospects" && <Prospects />}
             {view === "settings" && <SettingsView />}
           </main>
         </Context.Provider>

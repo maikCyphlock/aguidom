@@ -4,11 +4,11 @@ import { type ReactNode, useRef, useState } from "react";
 import { rateOn } from "@/components/payments/rates";
 import { ActionDialog, text } from "./ActionDialog";
 import { useAdmin } from "./AdminApp";
-import { type Data, type Method, type Plan, ask } from "./api";
+import { type Data, type Label, type Method, type Plan, ask } from "./api";
 import { money, parseAmount, shortDate } from "./format";
 import { Field, Icon, Input, Notice, Select, Switch } from "./ui";
 
-const SECTIONS = ["rate", "billing", "plans", "methods", "reasons", "messages"] as const;
+const SECTIONS = ["rate", "billing", "plans", "methods", "reasons", "leads", "messages"] as const;
 type Section = (typeof SECTIONS)[number];
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -25,6 +25,7 @@ function describe(data: Data): Record<Section, [title: string, summary: string]>
     plans: ["Planes y precios", active(data.plans).map((p) => `${p.name} ${money(p.price, p.currency)}`).join(", ") || "Ninguno disponible"],
     methods: ["Cómo te pagan", active(data.methods).map((m) => m.name).join(", ") || "Ninguno disponible"],
     reasons: ["Motivos de rechazo", count(active(data.reasons).length, "disponible", "disponibles")],
+    leads: ["Interesados", `Volver a escribir a los ${count(s.follow_up_days, "día", "días")}`],
     messages: ["Mensajes de WhatsApp", count(data.templates.length, "mensaje", "mensajes")],
   };
 }
@@ -62,7 +63,7 @@ export default function SettingsView() {
 }
 
 const CONTENT: Record<Section, (props: { title: string }) => ReactNode> = {
-  rate: Rates, billing: Billing, plans: Plans, methods: Methods, reasons: Reasons, messages: Messages,
+  rate: Rates, billing: Billing, plans: Plans, methods: Methods, reasons: Reasons, leads: Leads, messages: Messages,
 };
 
 const Head = ({ title, onAdd }: { title: string; onAdd?: () => void }) => (
@@ -231,24 +232,49 @@ function Methods({ title }: { title: string }) {
 }
 
 function Reasons({ title }: { title: string }) {
-  const { db, data } = useAdmin();
-  const { editing, add, edit, close } = useEditing<Data["reasons"][number]>();
-  const reason = editing?.row;
+  const { data } = useAdmin();
+  return <Labels title={title} table="rejection_reasons" rows={data.reasons} noun="Motivo" help="Los eliges al rechazar un pago y la familia los ve en su portal." />;
+}
+
+/** Lista corta de opciones que se agregan, renombran o desactivan. */
+function Labels({ title, table, rows, noun, help }: { title: string; table: string; rows: Label[]; noun: string; help?: string }) {
+  const { db } = useAdmin();
+  const { editing, add, edit, close } = useEditing<Label>();
+  const row = editing?.row;
   return (
     <>
       <Head title={title} onAdd={add} />
-      <p className="adm-muted">Los eliges al rechazar un pago y la familia los ve en su portal.</p>
-      <ul className="ag-list">{data.reasons.map((r) => <Item key={r.id} title={r.label} off={!r.active} onClick={() => edit(r)} />)}</ul>
+      {help && <p className="adm-muted">{help}</p>}
+      <ul className="ag-list">{rows.map((r) => <Item key={r.id} title={r.label} off={!r.active} onClick={() => edit(r)} />)}</ul>
       {editing && (
-        <ActionDialog title={reason ? "Editar motivo" : "Nuevo motivo"} submit={reason ? "Guardar" : "Agregar"} done={reason ? "Cambios guardados" : "Motivo agregado"} onClose={close}
+        <ActionDialog title={row ? "Editar" : "Agregar"} submit={row ? "Guardar" : "Agregar"} done={row ? "Cambios guardados" : "Agregado"} onClose={close}
           work={(form) => {
-            const row = { label: text(form, "label"), active: !reason || form.has("active") };
-            return ask(reason ? db.from("rejection_reasons").update(row).eq("id", reason.id) : db.from("rejection_reasons").insert(row));
+            const values = { label: text(form, "label"), active: !row || form.has("active") };
+            return ask(row ? db.from(table).update(values).eq("id", row.id) : db.from(table).insert(values));
           }}>
-          <Input label="Motivo" name="label" required maxLength={120} defaultValue={reason?.label} />
-          {reason && <Switch label="Disponible al rechazar" name="active" defaultChecked={reason.active} />}
+          <Input label={noun} name="label" required maxLength={120} defaultValue={row?.label} />
+          {row && <Switch label="Disponible" name="active" defaultChecked={row.active} />}
         </ActionDialog>
       )}
+    </>
+  );
+}
+
+function Leads({ title }: { title: string }) {
+  const { db, data, busy, act } = useAdmin();
+  return (
+    <>
+      <Head title={title} />
+      <form className="adm-card" onSubmit={(event) => {
+        event.preventDefault();
+        const days = Number(new FormData(event.currentTarget).get("days"));
+        void act(() => ask(db.from("settings").update({ follow_up_days: days }).eq("id", true)), "Cambios guardados");
+      }}>
+        <Input label="Volver a escribir a los" name="days" type="number" inputMode="numeric" min={1} max={60} required defaultValue={data.settings.follow_up_days} hint="Días desde el último mensaje." />
+        <button className="ag-button ag-button--primary ag-button--block" disabled={busy}>Guardar</button>
+      </form>
+      <Labels title="Cómo llegan" table="lead_sources" rows={data.sources} noun="Origen" />
+      <Labels title="Por qué no se inscriben" table="lost_reasons" rows={data.lostReasons} noun="Motivo" />
     </>
   );
 }
@@ -259,9 +285,13 @@ const TEMPLATES: Record<string, { title: string; tokens: string[] }> = {
   payment_reminder: { title: "Recordar el pago", tokens: ["representante", "atleta", "vence", "enlace"] },
   payment_approved: { title: "Pago aprobado", tokens: ["representante", "atleta", "vence", "enlace"] },
   payment_rejected: { title: "Pago rechazado", tokens: ["representante", "atleta", "motivo", "enlace"] },
+  prospect_first: { title: "Interesado: primer mensaje", tokens: ["nombre", "atleta"] },
+  prospect_follow_up: { title: "Interesado: sin respuesta", tokens: ["nombre", "atleta"] },
+  trial_reminder: { title: "Recordar la clase de prueba", tokens: ["nombre", "atleta", "prueba"] },
+  trial_after: { title: "Después de la clase de prueba", tokens: ["nombre", "atleta"] },
 };
 const EXAMPLE: Record<string, string> = {
-  representante: "María", atleta: "Ana Pérez", vence: "15 ene. 2027", motivo: "No se lee el comprobante", enlace: "aguidom.com/pagos#…",
+  representante: "María", nombre: "María", prueba: "sábado, 16 de enero", atleta: "Ana Pérez", vence: "15 ene. 2027", motivo: "No se lee el comprobante", enlace: "aguidom.com/pagos#…",
 };
 const fill = (body: string) => body.replace(/\{(\w+)\}/g, (whole, key) => EXAMPLE[key] ?? whole);
 

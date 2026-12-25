@@ -198,7 +198,7 @@ function Countdown({ sub }: { sub: Subscription }) {
   );
 }
 
-function PlanFields({ defaultPlan }: { defaultPlan?: string }) {
+export function PlanFields({ defaultPlan }: { defaultPlan?: string }) {
   const { data } = useAdmin();
   const plans = data.plans.filter((p) => p.active);
   return (
@@ -310,7 +310,7 @@ function RegisterPayment({ sub, onClose }: { sub: Subscription; onClose: () => v
 
   if (!method) return <Dialog title="Registrar pago" onClose={onClose}><p className="ag-dialog__text">No hay métodos de pago activos. Agrega uno en Ajustes.</p></Dialog>;
   return (
-    <ActionDialog title="Registrar pago" submit="Enviar a revisión" done="Pago cargado. Apruébalo en Revisar." onClose={onClose}
+    <ActionDialog title="Registrar pago" submit="Enviar a revisión" done="Pago cargado. Apruébalo en Pagos." onClose={onClose}
       work={async () => ask(db.rpc("submit_admin_payment", {
         p_representative_id: sub.representative_id,
         p_items: [sub.id, ...also].map((id) => ({ subscription_id: id, periods: 1 })),

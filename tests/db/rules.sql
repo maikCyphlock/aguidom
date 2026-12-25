@@ -174,3 +174,42 @@ set role anon;
 select pg_temp.eq('el portal muestra las tasas', jsonb_array_length(portal_view(:'nuevo')->'rates'), 2);
 select pg_temp.fails('anon no lee tasas', 'select * from exchange_rates', 'permission denied');
 reset role;
+
+-- Interesados
+set request.uid = '00000000-0000-0000-0000-00000000000a';
+set role authenticated;
+insert into prospects (full_name, phone) values ('Luis Mora', '0412 0000001') returning id as luis \gset
+insert into prospects (full_name, phone) values ('Eva Paz', '0412 0000002') returning id as eva \gset
+select pg_temp.eq('a un interesado nuevo toca escribirle hoy', (select follow_up_on from prospects where id = :'luis'), club_today());
+select mark_contacted(:'luis');
+select pg_temp.eq('después de escribirle toca en unos días', (select follow_up_on from prospects where id = :'luis'), club_today() + 3);
+select pg_temp.fails('la prueba no puede ser en el pasado', format('select schedule_trial(%L, club_today() - 1)', :'luis'), 'hoy o después');
+select schedule_trial(:'luis', club_today() + 5);
+select pg_temp.eq('la prueba se recuerda la víspera', (select follow_up_on from prospects where id = :'luis'), club_today() + 4);
+select mark_contacted(:'luis');
+select pg_temp.eq('recordada, toca escribir después de la prueba', (select follow_up_on from prospects where id = :'luis'), club_today() + 6);
+select schedule_trial(:'eva', club_today());
+select pg_temp.eq('una prueba de hoy se recuerda hoy', (select follow_up_on from prospects where id = :'eva'), club_today());
+select pg_temp.fails('el estado no se cambia a mano', format('update prospects set status = ''enrolled'' where id = %L', :'luis'), 'permission denied');
+select pg_temp.fails('inscribir con un plan inválido', format('select enroll_prospect(%L, ''Leo'', gen_random_uuid(), club_today())', :'luis'), 'plan no está disponible');
+select pg_temp.eq('si la inscripción falla no queda nada a medias', (select count(*) from representatives where full_name = 'Luis Mora'), 0::bigint);
+select enroll_prospect(:'luis', 'Leo Mora', :'plan', club_today()) as leo \gset
+select pg_temp.eq('inscribir crea al representante con su teléfono', (select representative_name || phone from subscription_overview where id = :'leo'), 'Luis Mora0412 0000001');
+select pg_temp.eq('inscribir cierra al interesado', (select status::text from prospects where id = :'luis'), 'enrolled');
+select pg_temp.fails('no se inscribe dos veces', format('select enroll_prospect(%L, ''Leo'', %L, club_today())', :'luis', :'plan'), 'ya no está abierto');
+select pg_temp.fails('un inscrito no se retoma', format('select reopen_prospect(%L)', :'luis'), 'no se inscribió');
+select pg_temp.fails('cerrar pide motivo', format('select close_prospect(%L, '' '')', :'eva'), 'por qué');
+select close_prospect(:'eva', 'El precio');
+select pg_temp.fails('a un cerrado no se le agenda', format('select schedule_trial(%L, club_today())', :'eva'), 'ya no está abierto');
+select reopen_prospect(:'eva');
+select pg_temp.eq('retomar lo vuelve a abrir', (select status::text || coalesce(lost_reason, '') from prospects where id = :'eva'), 'open');
+insert into prospects (full_name, phone) values ('Rep Uno', '1') returning id as hermano \gset
+select enroll_prospect(:'hermano', 'Dani', :'plan', club_today(), '10000000-0000-0000-0000-000000000001');
+select pg_temp.eq('un hermano no duplica al representante', (select count(*) from representatives where full_name = 'Rep Uno'), 1::bigint);
+set request.uid = '00000000-0000-0000-0000-00000000000b';
+select pg_temp.eq('quien no es administrador no ve interesados', (select count(*) from prospects), 0::bigint);
+select pg_temp.fails('quien no es administrador no inscribe', format('select enroll_prospect(%L, ''X'', %L, club_today())', :'eva', :'plan'), 'No autorizado');
+set request.uid = '';
+set role anon;
+select pg_temp.fails('anon no lee interesados', 'select * from prospects', 'permission denied');
+reset role;

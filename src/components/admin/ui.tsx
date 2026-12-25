@@ -111,13 +111,13 @@ export const DialogActions = ({ onCancel, busy, danger, children }: { onCancel: 
   </div>
 );
 
-export function Tabs<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+export function Tabs<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [key: T, text: string, count?: number][]; onChange: (v: T) => void }) {
   const name = useId();
   return (
     <div className="ag-segmented adm-tabs" role="radiogroup" aria-label={label}>
-      {options.map(([key, text]) => (
+      {options.map(([key, text, count]) => (
         <label key={key} className="ag-segmented__item">
-          <input type="radio" name={name} checked={key === value} onChange={() => onChange(key)} /><span>{text}</span>
+          <input type="radio" name={name} checked={key === value} onChange={() => onChange(key)} /><span>{text}</span>{!!count && <span className="adm-count"><span className="adm-sr">, pendientes: </span>{count}</span>}
         </label>
       ))}
     </div>

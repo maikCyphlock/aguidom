@@ -10,6 +10,10 @@ export const shortDate = (iso: string) =>
     day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
   });
 
+/** Día con su nombre, para acordar una cita: "sábado, 2 de enero". */
+export const weekDay = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("es-VE", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+
 export const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 864e5);
 
