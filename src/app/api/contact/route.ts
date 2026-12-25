@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { contactSchema } from "@/lib/contact-schema";
+import { type ContactPayload, contactSchema } from "@/lib/contact-schema";
 import {
   EmailConfigError,
   sendContactConfirmationEmail,
   sendContactEmail,
 } from "@/lib/email";
+import { serverBackend } from "@/lib/backend";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { isTurnstileEnabled, verifyTurnstileToken } from "@/lib/turnstile";
 
@@ -12,6 +13,17 @@ export const runtime = "nodejs";
 
 const CONTACT_RATE_LIMIT = 5;
 const CONTACT_RATE_WINDOW_MS = 10 * 60 * 1000; // 10 minutos
+
+/** Quien pregunta por el club entra solo en el CRM. Si falla, el correo sale igual. */
+async function saveProspect({ name, phone, subject, message }: ContactPayload) {
+  if (!phone || (subject !== "inscripcion" && subject !== "informacion")) return;
+  try {
+    const { error } = (await serverBackend()?.rpc("add_web_prospect", { p_name: name, p_phone: phone, p_message: message })) ?? {};
+    if (error) throw new Error(error.message);
+  } catch (error) {
+    console.error("[api/contact] No se pudo guardar en el CRM:", error);
+  }
+}
 
 export async function POST(request: Request) {
   const clientIp = getClientIp(request);
@@ -85,6 +97,8 @@ export async function POST(request: Request) {
       );
     }
   }
+
+  await saveProspect(parsed.data);
 
   try {
     await sendContactEmail(parsed.data);

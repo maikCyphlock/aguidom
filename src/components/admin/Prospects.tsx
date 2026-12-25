@@ -7,11 +7,10 @@ import { type Prospect, ask } from "./api";
 import { PlanFields } from "./Athletes";
 import { fromToday, matches, weekDay } from "./format";
 import { Avatar, Badge, Dialog, Empty, Field, Icon, Input, Select } from "./ui";
-import { WhatsApp, prospectMessage, whatsappNumber } from "./whatsapp";
+import { PersonHead, Talk } from "./Person";
+import { prospectMessage, whatsappNumber } from "./whatsapp";
 
 type DialogName = "menu" | "edit" | "trial" | "enroll" | "lost" | "delete";
-
-const ORDER: Prospect["status"][] = ["open", "lost", "enrolled"];
 
 /** Lo único que hay que saber en la lista: a quién toca escribirle y quién viene a probar. */
 function StepBadge({ p, today }: { p: Prospect; today: string }) {
@@ -22,47 +21,63 @@ function StepBadge({ p, today }: { p: Prospect; today: string }) {
   return <Badge value={["", "clock", fromToday(p.follow_up_on, today)]} />;
 }
 
+type Stage = "new" | "talking" | "trial" | "deciding";
+const STAGES: [Stage, string][] = [["new", "Nuevos"], ["talking", "Conversando"], ["trial", "Vienen a probar"], ["deciding", "Ya probaron"]];
+
+/** La etapa sale de lo que ha pasado, así nadie tiene que mover tarjetas. */
+const stageOf = (p: Prospect, today: string): Stage =>
+  p.trial_on ? (p.trial_on >= today ? "trial" : "deciding") : p.contacted_on ? "talking" : "new";
+
 export default function Prospects() {
   const { data } = useAdmin();
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
-  // Dentro de cada grupo ya vienen por fecha: primero a quien toca escribirle.
-  const all = [...data.prospects].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status));
-  // Los cerrados solo salen al buscarlos, para que la lista sea lo que falta por hacer.
-  const list = query.trim() ? all.filter((p) => matches(query, p.full_name, p.athlete_name ?? "", p.phone)) : all.filter((p) => p.status === "open");
-  const shown = all.find((p) => p.id === picked) ?? list[0];
+  // Ya vienen por fecha: primero a quien toca escribirle.
+  const open = data.prospects.filter((p) => p.status === "open");
+  const found = query.trim() ? data.prospects.filter((p) => matches(query, p.full_name, p.athlete_name ?? "", p.phone)) : null;
+  const shown = data.prospects.find((p) => p.id === picked);
+  if (shown) return <ProspectDetail key={shown.id} p={shown} back="Interesados" onBack={() => setPicked(null)} />;
+
+  const rows = (list: Prospect[]) => (
+    <ul className="ag-list">
+      {list.map((p) => (
+        <li key={p.id}>
+          <button className="ag-row" onClick={() => setPicked(p.id)}>
+            <Avatar name={p.full_name} />
+            <span className="ag-row__main">
+              <span className="ag-row__title">{p.full_name}</span>
+              {p.athlete_name && <span className="ag-row__sub">Para {p.athlete_name}</span>}
+              <span className="crm-step"><StepBadge p={p} today={data.today} /></span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
     <>
-      <div className="adm-split" data-open={all.some((p) => p.id === picked)}>
-        <div className="adm-stack">
-          <button className="ag-button ag-button--primary" onClick={() => setAdding(true)}><Icon name="plus" />Agregar interesado</button>
-          {all.length > 0 && <Input label="Buscar" type="search" placeholder="Nombre o teléfono, también cerrados" value={query} onChange={(e) => setQuery(e.target.value)} />}
-          {all.length > 0 && list.length === 0 && <p className="adm-muted">{query.trim() ? "Nadie coincide con la búsqueda." : "No hay nadie pendiente."}</p>}
-          {list.length > 0 && (
-            <ul className="ag-list">
-              {list.map((p) => (
-                <li key={p.id}>
-                  <button className="ag-row" aria-current={p === shown} onClick={() => setPicked(p.id)}>
-                    <Avatar name={p.full_name} />
-                    <span className="ag-row__main">
-                      <span className="ag-row__title">{p.full_name}</span>
-                      {p.athlete_name && <span className="ag-row__sub">Para {p.athlete_name}</span>}
-                    </span>
-                    <StepBadge p={p} today={data.today} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <Results />
+      <button className="ag-button ag-button--primary" onClick={() => setAdding(true)}><Icon name="plus" />Agregar interesado</button>
+      {data.prospects.length > 0 && <Input label="Buscar" type="search" placeholder="Nombre o teléfono, también cerrados" value={query} onChange={(e) => setQuery(e.target.value)} />}
+      {data.prospects.length === 0 && <div className="adm-card"><Empty title="Agrega a quien pregunte por el club">El panel te dice a quién escribirle cada día.</Empty></div>}
+      {found && (found.length > 0 ? rows(found) : <p className="adm-muted">Nadie coincide con la búsqueda.</p>)}
+      {!found && data.prospects.length > 0 && open.length === 0 && <p className="adm-muted">No hay nadie pendiente.</p>}
+      {!found && open.length > 0 && (
+        <div className="crm-board">
+          {STAGES.map(([stage, title]) => {
+            const list = open.filter((p) => stageOf(p, data.today) === stage);
+            return (
+              <section key={stage} aria-label={title} data-empty={list.length === 0}>
+                <h2>{title}<span>{list.length}</span></h2>
+                {list.length > 0 && rows(list)}
+              </section>
+            );
+          })}
         </div>
-        {shown
-          ? <Detail key={shown.id} p={shown} onBack={() => setPicked(null)} />
-          : all.length === 0 && <div className="adm-card"><Empty title="Agrega a quien pregunte por el club">El panel te dice a quién escribirle cada día.</Empty></div>}
-      </div>
+      )}
+      <Results />
       {adding && <Edit onClose={() => setAdding(false)} />}
     </>
   );
@@ -86,24 +101,17 @@ function Results() {
   );
 }
 
-function Detail({ p, onBack }: { p: Prospect; onBack: () => void }) {
+export function ProspectDetail({ p, back, onBack }: { p: Prospect; back: string; onBack: () => void }) {
   const { db, data, busy, act } = useAdmin();
   const [dialog, setDialog] = useState<DialogName | null>(null);
-  // Abrir WhatsApp no garantiza que se envió: se pregunta al volver.
-  const [asking, setAsking] = useState(false);
   const close = () => setDialog(null);
   const open = p.status === "open";
-  const source = data.sources.find((s) => s.id === p.source_id)?.label;
-  const facts = [source, p.contacted_on && `Último mensaje: ${fromToday(p.contacted_on, data.today).toLowerCase()}`, p.lost_reason].filter(Boolean);
 
   return (
-    <section className="adm-card" aria-label={p.full_name}>
-      <button className="ag-button ag-button--plain adm-back" onClick={onBack}><Icon name="back" />Interesados</button>
-      <div className="adm-person">
-        <Avatar name={p.full_name} />
-        <div><h2>{p.full_name}</h2><p className="adm-muted">{p.athlete_name ? `Para ${p.athlete_name}` : p.phone}</p></div>
+    <section className="adm-card crm-person" aria-label={p.full_name}>
+      <PersonHead name={p.full_name} sub={p.athlete_name ? `Para ${p.athlete_name}` : p.phone} back={back} onBack={onBack}>
         <button className="ag-button ag-button--icon" aria-label="Más opciones" aria-haspopup="dialog" onClick={() => setDialog("menu")}><Icon name="dots" /></button>
-      </div>
+      </PersonHead>
       {open
         ? <div className="ag-widget adm-next">
             <Icon name={p.trial_on ? "day" : "chat"} />
@@ -113,21 +121,7 @@ function Detail({ p, onBack }: { p: Prospect; onBack: () => void }) {
             </div>
           </div>
         : <div><StepBadge p={p} today={data.today} /></div>}
-      {facts.length > 0 && <ul className="adm-chips">{facts.map((f) => <li key={f as string} className="adm-chip">{f}</li>)}</ul>}
       {p.notes && <p className="adm-note">{p.notes}</p>}
-
-      {open && asking && (
-        <div className="adm-ask" role="group" aria-label="¿Enviaste el mensaje?">
-          <strong>¿Enviaste el mensaje?</strong>
-          <div className="adm-actions adm-actions--fill">
-            <button className="ag-button" onClick={() => setAsking(false)}>No</button>
-            <button className="ag-button ag-button--primary" disabled={busy} onClick={async () => {
-              if (await act(() => ask(db.rpc("mark_contacted", { p_prospect_id: p.id })), "Anotado. Vuelve a la lista cuando toque escribirle.")) setAsking(false);
-            }}>Sí</button>
-          </div>
-        </div>
-      )}
-      {open && !asking && <WhatsApp className="ag-button ag-button--primary ag-button--block" href={prospectMessage(data, p)} onClick={() => setAsking(true)}><Icon name="chat" />Escribirle</WhatsApp>}
       {open && (
         <div className="adm-tiles adm-tiles--three">
           <button className="adm-tile" onClick={() => setDialog("trial")}><Icon name="day" />{p.trial_on ? "Cambiar prueba" : "Clase de prueba"}</button>
@@ -135,7 +129,8 @@ function Detail({ p, onBack }: { p: Prospect; onBack: () => void }) {
           <button className="adm-tile" onClick={() => setDialog("lost")}><Icon name="x" />No siguió</button>
         </div>
       )}
-      {p.status === "lost" && <button className="ag-button ag-button--primary ag-button--block" disabled={busy} onClick={() => act(() => ask(db.rpc("reopen_prospect", { p_prospect_id: p.id })), "Volvió a la lista")}>Retomar</button>}
+      {p.status === "lost" && <button className="ag-button ag-button--tinted ag-button--block" disabled={busy} onClick={() => act(() => ask(db.rpc("reopen_prospect", { p_prospect_id: p.id })), "Volvió a la lista")}>Retomar</button>}
+      <Talk phone={p.phone} suggestion={open ? prospectMessage(data, p) : null} />
 
       {dialog === "menu" && (
         <Dialog title={p.full_name} onClose={close}>

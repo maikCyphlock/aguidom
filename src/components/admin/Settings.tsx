@@ -267,10 +267,11 @@ function Leads({ title }: { title: string }) {
       <Head title={title} />
       <form className="adm-card" onSubmit={(event) => {
         event.preventDefault();
-        const days = Number(new FormData(event.currentTarget).get("days"));
-        void act(() => ask(db.from("settings").update({ follow_up_days: days }).eq("id", true)), "Cambios guardados");
+        const form = new FormData(event.currentTarget);
+        void act(() => ask(db.from("settings").update({ follow_up_days: Number(form.get("days")), auto_prospects: form.has("auto") }).eq("id", true)), "Cambios guardados");
       }}>
         <Input label="Volver a escribir a los" name="days" type="number" inputMode="numeric" min={1} max={60} required defaultValue={data.settings.follow_up_days} hint="Días desde el último mensaje." />
+        <Switch label="Agregar solo a quien escriba al WhatsApp del club" name="auto" defaultChecked={data.settings.auto_prospects} />
         <button className="ag-button ag-button--primary ag-button--block" disabled={busy}>Guardar</button>
       </form>
       <Labels title="Cómo llegan" table="lead_sources" rows={data.sources} noun="Origen" />
@@ -311,7 +312,7 @@ function Messages({ title }: { title: string }) {
 }
 
 function EditMessage({ template, onClose }: { template: Data["templates"][number]; onClose: () => void }) {
-  const { db } = useAdmin();
+  const { db, data } = useAdmin();
   const { title, tokens } = TEMPLATES[template.key];
   const [body, setBody] = useState(template.body);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -324,12 +325,13 @@ function EditMessage({ template, onClose }: { template: Data["templates"][number
   };
   return (
     <ActionDialog title={title} submit="Guardar" done="Mensaje guardado" onClose={onClose}
-      work={() => ask(db.from("message_templates").update({ body: body.trim(), updated_at: new Date().toISOString() }).eq("key", template.key))}>
+      work={(form) => ask(db.from("message_templates").update({ body: body.trim(), ...(data.connected && { meta_name: text(form, "meta") || null }), updated_at: new Date().toISOString() }).eq("key", template.key))}>
       <Field label="Mensaje">{(a) => <textarea ref={box} className="ag-field__input" {...a} required maxLength={600} value={body} onChange={(e) => setBody(e.target.value)} />}</Field>
       <div className="adm-tokens" role="group" aria-label="Insertar un dato">
         {tokens.map((t) => <button key={t} type="button" className="ag-button ag-button--tinted" onClick={() => insert(t)}><Icon name="plus" />{t}</button>)}
       </div>
       <div><p className="ag-field__label">Así le llega</p><p className="adm-bubble">{fill(body)}</p></div>
+      {data.connected && <Input label="Nombre en Meta (opcional)" name="meta" pattern="[a-z0-9_]+" maxLength={255} defaultValue={template.meta_name ?? ""} hint="El de la plantilla aprobada con este mismo texto. Permite enviarlo pasadas 24 horas." />}
     </ActionDialog>
   );
 }

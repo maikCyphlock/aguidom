@@ -5,10 +5,10 @@ import { type Backend, type Data, ask, connect, loadAll } from "./api";
 import { syncRates } from "@/components/payments/rates";
 import Athletes from "./Athletes";
 import Payments from "./Payments";
-import Prospects from "./Prospects";
+import Crm from "./Crm";
 import SettingsView from "./Settings";
 import { Input, Notice, Tabs } from "./ui";
-import { reviewMessage } from "./whatsapp";
+import { reviewMessage, whatsappNumber } from "./whatsapp";
 
 type Undo = { label: string; run: () => Promise<unknown> };
 type Admin = {
@@ -17,6 +17,8 @@ type Admin = {
   busy: boolean;
   /** Ejecuta un cambio, recarga los datos y avisa. Devuelve si salió bien. `reviewed` es el pago del que se puede avisar a la familia. */
   act: (work: () => Promise<unknown>, done: string, undo?: Undo, reviewed?: string) => Promise<boolean>;
+  /** Vuelve a cargar los datos sin avisar. */
+  refresh: () => Promise<void>;
 };
 
 const Context = createContext<Admin | null>(null);
@@ -115,7 +117,7 @@ function PaymentsView() {
   );
 }
 
-type View = "payments" | "athletes" | "prospects" | "settings";
+type View = "payments" | "athletes" | "crm" | "settings";
 type Toast = { text: string; undo?: Undo; reviewed?: string; tone?: "danger" };
 
 function Panel({ db, onSignOut }: { db: Backend; onSignOut: () => void }) {
@@ -169,7 +171,11 @@ function Panel({ db, onSignOut }: { db: Backend; onSignOut: () => void }) {
   }, [reload]);
 
   const count = data?.pending.length ?? 0;
-  const toWrite = data?.prospects.filter((p) => p.status === "open" && p.follow_up_on <= data.today).length ?? 0;
+  // Personas a las que toca escribirles o que esperan respuesta, sin contarlas dos veces.
+  const toWrite = data ? new Set([
+    ...data.prospects.filter((p) => p.status === "open" && p.follow_up_on <= data.today).map((p) => whatsappNumber(p.phone)),
+    ...data.conversations.filter((c) => c.unread > 0).map((c) => c.phone),
+  ]).size : 0;
   const reviewed = toast?.reviewed && data?.history.find((p) => p.id === toast.reviewed);
   const message = data && reviewed ? reviewMessage(data, reviewed) : null;
   return (
@@ -177,7 +183,7 @@ function Panel({ db, onSignOut }: { db: Backend; onSignOut: () => void }) {
       <header className="adm-bar">
         <h1>Club Aguidom</h1>
         <Tabs label="Sección" value={view} onChange={setView} options={[
-          ["payments", "Pagos", count], ["athletes", "Atletas"], ["prospects", "Interesados", toWrite], ["settings", "Ajustes"],
+          ["payments", "Pagos", count], ["athletes", "Atletas"], ["crm", "CRM", toWrite], ["settings", "Ajustes"],
         ]} />
         <button className="ag-button ag-button--plain" onClick={onSignOut}>Salir</button>
       </header>
@@ -189,11 +195,11 @@ function Panel({ db, onSignOut }: { db: Backend; onSignOut: () => void }) {
       )}
       {!data && !failed && <p className="adm-muted" role="status">Cargando…</p>}
       {data && (
-        <Context.Provider value={{ db, data, busy, act }}>
+        <Context.Provider value={{ db, data, busy, act, refresh: reload }}>
           <main>
             {view === "payments" && <PaymentsView />}
             {view === "athletes" && <Athletes />}
-            {view === "prospects" && <Prospects />}
+            {view === "crm" && <Crm />}
             {view === "settings" && <SettingsView />}
           </main>
         </Context.Provider>

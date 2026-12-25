@@ -14,31 +14,45 @@ export const portalUrl = (link: AccessLink) => `${window.location.origin}/pagos#
 
 type Person = Pick<Subscription, "representative_id" | "representative_name" | "phone">;
 
-function message(data: Data, template: string, person: Person, values: Record<string, string> = {}) {
+function personValues(data: Data, person: Person, values: Record<string, string> = {}): Record<string, string> {
   const link = data.links.find((l) => l.representative_id === person.representative_id);
-  const all: Record<string, string> = {
+  return {
     representante: person.representative_name.trim().split(/\s+/)[0],
     enlace: link ? portalUrl(link) : "",
     ...values,
   };
-  return compose(data, template, person.phone, all);
 }
 
-function compose(data: Data, template: string, phone: string, values: Record<string, string>) {
-  const body = data.templates.find((t) => t.key === template)?.body ?? "";
+const message = (data: Data, template: string, person: Person, values?: Record<string, string>) =>
+  manualLink(person.phone, fill(data, template, personValues(data, person, values)).body);
+
+/** Texto propuesto, con lo que Meta necesita para enviarlo como plantilla. */
+export type Suggestion = { key: string; body: string; params: string[] };
+
+function fill(data: Data, key: string, values: Record<string, string>): Suggestion {
+  const template = data.templates.find((t) => t.key === key)?.body ?? "";
+  const params: string[] = [];
   // Una llave mal escrita se deja a la vista, para que se note antes de enviar.
-  const text = body.replace(/\{(\w+)\}/g, (whole, key) => values[key] ?? whole);
-  return `https://wa.me/${whatsappNumber(phone)}?text=${encodeURIComponent(text)}`;
+  const body = template.replace(/\{(\w+)\}/g, (whole, name) => { const value = values[name] ?? whole; params.push(value); return value; });
+  return { key, body, params };
 }
+
+export const manualLink = (phone: string, body: string) => `https://wa.me/${whatsappNumber(phone)}?text=${encodeURIComponent(body)}`;
 
 /** El mensaje depende de en qué va: primer contacto, prueba acordada, prueba hecha o sin respuesta. */
 export function prospectMessage(data: Data, p: Prospect) {
   const key = p.trial_on ? (p.trial_on >= data.today ? "trial_reminder" : "trial_after") : p.contacted_on ? "prospect_follow_up" : "prospect_first";
-  return compose(data, key, p.phone, {
+  return fill(data, key, {
     nombre: p.full_name.trim().split(/\s+/)[0],
     atleta: p.athlete_name ?? "",
     prueba: p.trial_on ? weekDay(p.trial_on) : "",
   });
+}
+
+/** Solo propone algo si a la familia le toca pagar. */
+export function familyMessage(data: Data, family: Subscription[]) {
+  const due = family.find((s) => ["due_soon", "grace", "overdue"].includes(s.billing_state) && !s.has_pending_payment);
+  return due ? fill(data, "payment_reminder", personValues(data, due, subValues(due))) : null;
 }
 
 const subValues = (sub: Subscription) => ({ atleta: sub.athlete_name, vence: shortDate(sub.next_due_on) });
@@ -60,5 +74,5 @@ export function reviewMessage(data: Data, payment: Payment) {
 }
 
 /** Abre WhatsApp con el mensaje escrito; quien administra decide si lo envía. */
-export const WhatsApp = ({ href, className = "ag-button ag-button--tinted", onClick, children }: { href: string | null; className?: string; onClick?: () => void; children: ReactNode }) =>
-  href && <a className={className} href={href} target="_blank" rel="noopener" onClick={onClick}>{children}</a>;
+export const WhatsApp = ({ href, className = "ag-button ag-button--tinted", children }: { href: string | null; className?: string; children: ReactNode }) =>
+  href && <a className={className} href={href} target="_blank" rel="noopener">{children}</a>;

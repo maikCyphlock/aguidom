@@ -1,5 +1,4 @@
-import { createClient } from "@aws-amplifygen3/backend-client-js";
-import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
+import { serverBackend } from "@/lib/backend";
 
 export const dynamic = "force-dynamic";
 
@@ -14,8 +13,8 @@ let last = 0;
 
 /** Trae las tasas nuevas a la base. Es público: no recibe nada y como mucho consulta cada media hora. */
 export async function POST() {
-  const url = process.env.AMPLIFY_BACKEND_URL;
-  if (!url) return Response.json({ saved: 0 }, { status: 503 });
+  const db = serverBackend();
+  if (!db) return Response.json({ saved: 0 }, { status: 503 });
   if (Date.now() - last < EVERY) return Response.json({ saved: 0 });
   last = Date.now();
   try {
@@ -27,7 +26,6 @@ export async function POST() {
       .filter((r) => r.day && r.rate > 0)
       .sort((a, b) => b.day!.localeCompare(a.day!))
       .slice(0, DAYS);
-    const db = createClient(url, { awsCredentialsProvider: fromNodeProviderChain() });
     const { data, error } = await db.rpc("save_rates", { p_rates: rates });
     if (error) throw new Error(error.message);
     return Response.json({ saved: data });

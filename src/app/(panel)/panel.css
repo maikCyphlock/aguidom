@@ -133,3 +133,29 @@ a.ag-button { text-decoration: none; }
   .adm-tiles--three { grid-template-columns: repeat(3, 1fr); }
   .adm-tiles--three .adm-tile { grid-template-columns: 1fr; justify-items: center; align-content: start; gap: .25rem; padding: .75rem .25rem; text-align: center; }
 }
+
+/* CRM */
+.crm-back { justify-self: start; }
+.crm-person { inline-size: 100%; max-inline-size: 46rem; }
+.crm-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; align-items: start; }
+.crm-board section { display: grid; gap: .5rem; min-inline-size: 0; }
+.crm-board h2 { display: flex; justify-content: space-between; gap: .5rem; padding-inline: .25rem; font-size: 1.0625rem; }
+.crm-board h2 span { color: hsl(var(--muted-foreground)); }
+.crm-step { padding-block-start: .375rem; }
+.crm-line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.crm-unread { flex: none; min-inline-size: 1.5rem; padding-inline: .375rem; border-radius: 999px; background: hsl(var(--destructive)); color: #fff; font-size: .8125rem; font-weight: 700; line-height: 1.5rem; text-align: center; }
+.crm-talk { display: grid; gap: .5rem; max-block-size: 26rem; margin: 0; padding: .875rem; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--radius); background: hsl(var(--muted)); list-style: none; }
+.crm-bubble { justify-self: start; max-inline-size: 85%; padding: .625rem .875rem; border-radius: var(--radius) var(--radius) var(--radius) .25rem; background: hsl(var(--card)); white-space: pre-wrap; overflow-wrap: anywhere; }
+.crm-bubble--out { justify-self: end; border-radius: var(--radius) var(--radius) .25rem var(--radius); background: hsl(var(--success-soft)); }
+.crm-bubble small { display: block; font-size: .8125rem; color: hsl(var(--muted-foreground)); }
+.crm-bubble small[data-failed="true"] { font-weight: 700; color: hsl(var(--destructive)); }
+.crm-event { display: flex; align-items: start; justify-content: center; gap: .375rem; font-size: .875rem; color: hsl(var(--muted-foreground)); overflow-wrap: anywhere; }
+.crm-event .ag-icon { flex: none; inline-size: 1rem; block-size: 1.25rem; }
+.crm-event time { flex: none; }
+.crm-event time::before { content: "· "; }
+.crm-composer { display: grid; gap: .625rem; }
+.crm-note { justify-self: center; }
+@media (max-width: 60rem) {
+  .crm-board { grid-template-columns: minmax(0, 1fr); }
+  .crm-board section[data-empty="true"] { display: none; }
+}
