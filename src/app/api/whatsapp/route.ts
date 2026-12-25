@@ -14,7 +14,11 @@ export function GET(request: Request) {
 /** Mensajes que llegan y cambios de estado de los enviados. */
 export async function POST(request: Request) {
   const body = await request.text();
-  if (!validSignature(body, request.headers.get("x-hub-signature-256"))) return new Response(null, { status: 401 });
+  const signature = request.headers.get("x-hub-signature-256");
+  if (!validSignature(body, signature)) {
+    console.warn("whatsapp: aviso rechazado, %s", signature ? "la firma no coincide (revisar WHATSAPP_APP_SECRET)" : "llegó sin firma");
+    return new Response(null, { status: 401 });
+  }
   const db = serverBackend();
   if (!db) return new Response(null, { status: 503 });
   try {
@@ -27,6 +31,7 @@ export async function POST(request: Request) {
       const { error } = await db.rpc("update_message_status", { p_external_id: s.id, p_status: s.status, p_error: s.error });
       if (error) throw new Error(error.message);
     }
+    console.info("whatsapp: aviso recibido, %d mensajes y %d estados", messages.length, statuses.length);
     return Response.json({ ok: true });
   } catch (error) {
     // Con un error Meta lo vuelve a mandar, y repetirlo no duplica nada.

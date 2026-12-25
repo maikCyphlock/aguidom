@@ -48,10 +48,18 @@ export function readWebhook(payload: any): { messages: Incoming[]; statuses: Sta
     for (const change of entry?.changes ?? []) {
       const value = change?.value;
       // Una misma app puede tener otros números.
-      if (change?.field !== "messages" || value?.metadata?.phone_number_id !== phoneId) continue;
+      if (change?.field !== "messages") continue;
+      if (value?.metadata?.phone_number_id !== phoneId) {
+        console.warn("whatsapp: aviso ignorado, es de otro número (id %s)", value?.metadata?.phone_number_id);
+        continue;
+      }
       for (const m of value.messages ?? []) {
         // Las reacciones no son una respuesta que haya que atender.
-        if (!m?.id || !m?.from || m.type === "reaction") continue;
+        if (!m?.id || m.type === "reaction") continue;
+        if (!m.from) {
+          console.warn("whatsapp: mensaje ignorado, llegó sin teléfono (tipo %s)", m.type);
+          continue;
+        }
         const caption = m[m.type]?.caption;
         const text = m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title;
         messages.push({
