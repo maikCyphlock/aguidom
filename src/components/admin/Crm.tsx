@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useAdmin } from "./AdminApp";
-import { type Conversation, type Subscription, ask } from "./api";
+import { type Conversation, type Data, type Subscription, ask } from "./api";
 import { fromToday, matches } from "./format";
-import { Family, FamilyBadge, type FamilyState, familyState, personName } from "./Person";
+import { Family, FamilyBadge, type FamilyState, familyOf, familyState, personName } from "./Person";
 import Prospects, { ProspectDetail } from "./Prospects";
+import { Talk } from "./Talk";
 import { Avatar, Empty, Icon, Input, Tabs } from "./ui";
-import { whatsappNumber } from "./whatsapp";
+import { familyMessage, prospectMessage, whatsappNumber } from "./whatsapp";
 
 type Section = "talks" | "prospects" | "families";
 const EVERY = 20_000;
@@ -41,14 +42,49 @@ export default function Crm() {
   );
 }
 
-/** La persona como interesado mientras lo sea; después, como familia. */
-function Person({ phone, back, onBack }: { phone: string; back: string; onBack: () => void }) {
-  const { data } = useAdmin();
-  const mine = data.prospects.filter((p) => whatsappNumber(p.phone) === whatsappNumber(phone));
+/** Quién es: interesado mientras lo sea; después, familia. */
+function whoIs(data: Data, phone: string) {
+  const mine = data.prospects.filter((p) => whatsappNumber(p.phone) === phone);
   const prospect = mine.find((p) => p.status === "open") ?? mine.find((p) => p.status === "lost");
-  const enrolled = data.subscriptions.some((s) => whatsappNumber(s.phone) === whatsappNumber(phone));
-  if (prospect && (prospect.status === "open" || !enrolled)) return <ProspectDetail key={prospect.id} p={prospect} back={back} onBack={onBack} />;
-  return <Family key={phone} phone={phone} back={back} onBack={onBack} />;
+  const family = familyOf(data, phone);
+  return { family, prospect: prospect && (prospect.status === "open" || family.length === 0) ? prospect : null };
+}
+
+/** La conversación a pantalla completa en el teléfono. Tocar el nombre muestra la ficha. */
+function Chat({ phone, onBack }: { phone: string; onBack: () => void }) {
+  const { data } = useAdmin();
+  const [details, setDetails] = useState(false);
+  const { family, prospect } = whoIs(data, phone);
+  const name = personName(data, phone);
+  const back = { back: "Conversación", onBack: () => setDetails(false), bare: true };
+  const sub = prospect ? (prospect.athlete_name ? `Interesado, para ${prospect.athlete_name}` : "Interesado")
+    : family.length > 0 ? Array.from(new Set(family.map((s) => s.athlete_name))).join(", ") : `+${phone}`;
+
+  return (
+    <section className="crm-chat" aria-label={name}>
+      {details
+        ? <div className="crm-chat__details">{prospect ? <ProspectDetail p={prospect} {...back} /> : <Family phone={phone} {...back} />}</div>
+        : (
+          <>
+            <header className="crm-chat__head">
+              <button className="ag-button ag-button--icon ag-button--plain crm-chat__back" aria-label="Volver a Mensajes" onClick={onBack}><Icon name="back" /></button>
+              <button className="crm-chat__who" onClick={() => setDetails(true)}>
+                <Avatar name={name} />
+                <span><strong>{name}</strong><small>{sub}</small></span>
+                <Icon name="info" /><span className="adm-sr">Ver ficha</span>
+              </button>
+            </header>
+            <Talk phone={phone} suggestion={prospect ? (prospect.status === "open" ? prospectMessage(data, prospect) : null) : familyMessage(data, family)} />
+          </>
+        )}
+    </section>
+  );
+}
+
+/** Hora si fue hoy; si no, el día. */
+function when(at: string, today: string) {
+  const day = new Date(at).toLocaleDateString("en-CA");
+  return day === today ? new Date(at).toLocaleTimeString("es-VE", { hour: "numeric", minute: "2-digit" }) : fromToday(day, today);
 }
 
 function Talks() {
@@ -62,29 +98,27 @@ function Talks() {
     return <div className="adm-card"><Empty title="Todavía no hay conversaciones">{data.connected ? "Cuando alguien escriba al WhatsApp del club, aparece aquí." : "Escríbele a un interesado y su conversación queda aquí."}</Empty></div>;
   }
   return (
-    <div className="adm-split" data-open={picked !== null}>
-      <div className="adm-stack">
-        <Input label="Buscar" type="search" placeholder="Nombre, teléfono o mensaje" value={query} onChange={(e) => setQuery(e.target.value)} />
-        {list.length === 0 && <p className="adm-muted">Nada coincide con la búsqueda.</p>}
-        {list.length > 0 && (
-          <ul className="ag-list">
-            {list.map(([c, name]) => (
-              <li key={c.phone}>
-                <button className="ag-row" aria-current={c.phone === picked} onClick={() => setPicked(c.phone)}>
-                  <Avatar name={name} />
-                  <span className="ag-row__main"><span className="ag-row__title">{name}</span><span className="ag-row__sub crm-line">{c.last_body}</span></span>
-                  {c.unread > 0
-                    ? <span className="crm-unread"><span className="adm-sr">Sin leer: </span>{c.unread}</span>
-                    : <span className="ag-row__sub">{fromToday(new Date(c.last_message_at).toLocaleDateString("en-CA"), data.today)}</span>}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+    <div className="crm-inbox" data-open={picked !== null}>
+      <div className="crm-inbox__list">
+        <input className="crm-search" type="search" aria-label="Buscar conversación" placeholder="Buscar" value={query} onChange={(e) => setQuery(e.target.value)} />
+        {list.length === 0 && <p className="adm-muted crm-inbox__none">Nada coincide con la búsqueda.</p>}
+        <ul>
+          {list.map(([c, name]) => (
+            <li key={c.phone}>
+              <button className="crm-talk" aria-current={c.phone === picked} data-unread={c.unread > 0} onClick={() => setPicked(c.phone)}>
+                <Avatar name={name} />
+                <span className="crm-talk__name">{name}</span>
+                <time dateTime={c.last_message_at}>{when(c.last_message_at, data.today)}</time>
+                <span className="crm-talk__last">{c.last_body}</span>
+                {c.unread > 0 && <span className="crm-unread"><span className="adm-sr">Sin leer: </span>{c.unread}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
       </div>
       {picked
-        ? <Person phone={picked} back="Mensajes" onBack={() => setPicked(null)} />
-        : <div className="adm-card"><Empty title="Elige una conversación" /></div>}
+        ? <Chat key={picked} phone={picked} onBack={() => setPicked(null)} />
+        : <div className="crm-chat crm-chat--none"><Icon name="chat" /><p>Elige una conversación</p></div>}
     </div>
   );
 }

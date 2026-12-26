@@ -17,6 +17,8 @@ const nextConfig = {
           },
         ],
       },
+      // El panel graba notas de voz.
+      { source: "/admin", headers: [{ key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" }] },
     ];
   },
   images: {

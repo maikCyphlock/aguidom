@@ -13,7 +13,7 @@ const sections = [
       "Del representante: nombre, teléfono y, si escribe por el formulario, su correo y su mensaje.",
       "Del atleta: nombre, fecha de nacimiento si nos la das, y su plan.",
       "De los pagos: monto, fecha, referencia y la foto del comprobante.",
-      "De WhatsApp: los mensajes entre tú y el club, y el nombre de tu perfil. De las fotos y audios solo anotamos que llegaron.",
+      "De WhatsApp: los mensajes entre tú y el club, y el nombre de tu perfil. Las fotos, audios y documentos se quedan en WhatsApp y dejan de verse aquí a los pocos días, salvo los que el club guarde porque hacen falta.",
     ],
   },
   {

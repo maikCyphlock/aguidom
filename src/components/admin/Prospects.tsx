@@ -7,7 +7,8 @@ import { type Prospect, ask } from "./api";
 import { PlanFields } from "./Athletes";
 import { fromToday, matches, weekDay } from "./format";
 import { Avatar, Badge, Dialog, Empty, Field, Icon, Input, Select } from "./ui";
-import { PersonHead, Talk } from "./Person";
+import { PersonHead } from "./Person";
+import { Talk } from "./Talk";
 import { prospectMessage, whatsappNumber } from "./whatsapp";
 
 type DialogName = "menu" | "edit" | "trial" | "enroll" | "lost" | "delete";
@@ -101,7 +102,7 @@ function Results() {
   );
 }
 
-export function ProspectDetail({ p, back, onBack }: { p: Prospect; back: string; onBack: () => void }) {
+export function ProspectDetail({ p, back, onBack, bare }: { p: Prospect; back: string; onBack: () => void; bare?: boolean }) {
   const { db, data, busy, act } = useAdmin();
   const [dialog, setDialog] = useState<DialogName | null>(null);
   const close = () => setDialog(null);
@@ -130,7 +131,7 @@ export function ProspectDetail({ p, back, onBack }: { p: Prospect; back: string;
         </div>
       )}
       {p.status === "lost" && <button className="ag-button ag-button--tinted ag-button--block" disabled={busy} onClick={() => act(() => ask(db.rpc("reopen_prospect", { p_prospect_id: p.id })), "Volvió a la lista")}>Retomar</button>}
-      <Talk phone={p.phone} suggestion={open ? prospectMessage(data, p) : null} />
+      {!bare && <Talk phone={p.phone} suggestion={open ? prospectMessage(data, p) : null} />}
 
       {dialog === "menu" && (
         <Dialog title={p.full_name} onClose={close}>

@@ -22,13 +22,18 @@ export async function POST(request: Request) {
   const db = serverBackend();
   if (!db) return new Response(null, { status: 503 });
   try {
-    const { messages, statuses } = readWebhook(JSON.parse(body));
+    const { messages, statuses, reactions } = readWebhook(JSON.parse(body));
     for (const m of messages) {
-      const { error } = await db.rpc("receive_message", { p_external_id: m.id, p_phone: m.phone, p_name: m.name, p_body: m.body, p_at: m.at });
+      const { error } = await db.rpc("receive_message", { p_external_id: m.id, p_phone: m.phone, p_name: m.name, p_body: m.body, p_at: m.at,
+        p_kind: m.kind, p_media_id: m.mediaId, p_mime: m.mime, p_file_name: m.fileName });
       if (error) throw new Error(error.message);
     }
     for (const s of statuses) {
       const { error } = await db.rpc("update_message_status", { p_external_id: s.id, p_status: s.status, p_error: s.error });
+      if (error) throw new Error(error.message);
+    }
+    for (const r of reactions) {
+      const { error } = await db.rpc("react_message", { p_external_id: r.id, p_emoji: r.emoji });
       if (error) throw new Error(error.message);
     }
     console.info("whatsapp: aviso recibido, %d mensajes y %d estados", messages.length, statuses.length);

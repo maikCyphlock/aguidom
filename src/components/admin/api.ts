@@ -126,10 +126,20 @@ export type Conversation = {
   last_inbound_at: string | null;
 };
 
+export type Kind = "text" | "image" | "video" | "audio" | "document" | "sticker";
+
 export type Message = {
   id: string;
   inbound: boolean;
+  /** En un archivo, el texto que lo acompaña. */
   body: string;
+  kind: Kind;
+  mime: string | null;
+  file_name: string | null;
+  /** El archivo quedó guardado en la base y no vence. */
+  kept: boolean;
+  /** Emoji con el que reaccionó la persona. */
+  reaction: string | null;
   status: "received" | "queued" | "sending" | "sent" | "delivered" | "read" | "failed";
   at: string;
 };

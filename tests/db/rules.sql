@@ -264,3 +264,44 @@ set request.uid = '';
 set role anon;
 select pg_temp.fails('anon no lee mensajes', 'select * from messages', 'permission denied');
 reset role;
+
+-- CRM: archivos
+set role service_role;
+select receive_message('f1', '584125550101', 'Nora', '', now(), 'image', 'meta1', 'image/jpeg');
+select receive_message('f2', '584125550101', 'Nora', '', now(), 'document', 'meta2', 'application/pdf', 'cedula.pdf');
+select react_message('f1', '👍');
+reset role;
+select id as foto from messages where external_id = 'f1' \gset
+select id as texto from messages where external_id = 'wa1' \gset
+select pg_temp.eq('la lista dice qué archivo llegó', (select last_body from conversations where phone = '584125550101'), 'Documento: cedula.pdf');
+select pg_temp.eq('la reacción se pega al mensaje', (select reaction from messages where id = :'foto'), '👍');
+set request.uid = '00000000-0000-0000-0000-00000000000a';
+set role authenticated;
+select open_media(:'foto') as permiso \gset
+select pg_temp.fails('un texto no se abre como archivo', format('select open_media(%L)', :'texto'), 'ya no está');
+select pg_temp.fails('solo el servidor cambia un permiso por el archivo', format('select read_media_ticket(%L)', :'permiso'), 'permission denied');
+select pg_temp.fails('un archivo no sale pasadas 24 horas', 'select queue_message(''1234567'', '''', p_kind => ''image'', p_mime => ''image/jpeg'')', '24 horas');
+select queue_message('584125550101', '', p_kind => 'audio', p_mime => 'audio/ogg') as voz \gset
+select keep_media(:'foto', encode('hola', 'base64'));
+select pg_temp.eq('lo guardado se lee igual', convert_from(decode(read_kept_media(:'foto'), 'base64'), 'UTF8'), 'hola');
+select pg_temp.eq('queda marcado como guardado', (select kept from messages where id = :'foto'), true);
+select pg_temp.fails('no se guarda algo de más de 1 MB', format('select keep_media(%L, repeat(''A'', 1400004))', :'foto'), '1 MB');
+select pg_temp.fails('un texto no se guarda como archivo', format('select keep_media(%L, ''aG9sYQ=='')', :'texto'), 'no tiene archivo');
+select keep_media(:'foto');
+select pg_temp.eq('se puede dejar de conservar', (select kept from messages where id = :'foto'), false);
+select pg_temp.eq('y se borra de la base', read_kept_media(:'foto'), null::text);
+set request.uid = '00000000-0000-0000-0000-00000000000b';
+select pg_temp.fails('quien no es administrador no abre archivos', format('select open_media(%L)', :'foto'), 'No autorizado');
+select pg_temp.fails('ni los guarda', format('select keep_media(%L, ''aG9sYQ=='')', :'foto'), 'No autorizado');
+select pg_temp.fails('ni lee lo guardado', format('select read_kept_media(%L)', :'foto'), 'No autorizado');
+reset role;
+set request.uid = '';
+set role service_role;
+select pg_temp.eq('el servidor cambia el permiso por el archivo', read_media_ticket(:'permiso'), 'meta1');
+select pg_temp.eq('la nota de voz lleva su tipo', (select kind || ' ' || mime from claim_message(:'voz')), 'audio audio/ogg');
+select finish_message(:'voz', 'outv', null, 'meta3');
+reset role;
+update media_tickets set expires_at = now() - interval '1 second';
+set role service_role;
+select pg_temp.eq('un permiso vencido no sirve', read_media_ticket(:'permiso'), null::text);
+reset role;
