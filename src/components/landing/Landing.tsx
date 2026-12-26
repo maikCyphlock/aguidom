@@ -187,7 +187,7 @@ export function Landing() {
       >
         <img
           src="/landing/entrenador.webp"
-          alt="Entrenador con la camisa del Club Aguidom hablando por micrófono en el estadio"
+          alt="El profesor Douglas Aguilar, con la camisa del Club Aguidom, habla por micrófono en el estadio"
           loading="lazy"
           className="h-[clamp(380px,42vw,580px)] w-full rounded-[30px] object-cover object-[50%_20%]"
         />

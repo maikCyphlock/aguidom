@@ -3,11 +3,9 @@
  * Todo lo que la landing afirma sale de aquí.
  */
 
-// ⚠️ Revisar: el footer tenía "+54 4269599721" (código de Argentina).
-// 0426 es un prefijo móvil venezolano, así que el país correcto es +58.
-export const PHONE = "+58 426 959 9721";
+export const PHONE = "+58 422 525 9367";
 export const WHATSAPP_URL =
-  "https://wa.me/584269599721?text=" +
+  "https://wa.me/584225259367?text=" +
   encodeURIComponent("Hola, quiero información para inscribirme en el Club Aguidom.");
 
 export const EMAIL = "team@aguidom.com";
