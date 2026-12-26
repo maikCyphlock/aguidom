@@ -27,12 +27,18 @@ const config = {
 					'IBM plex Serif',
 					'serif'
 				],
+				archivo: [
+					'var(--font-archivo)',
+					'sans-serif'
+				],
 				spartan: [
 					'League spartan',
 					'sans-serif'
 				]
 			},
 			colors: {
+				lima: '#9ecc30',
+				tinta: '#12160d',
 				border: 'hsl(var(--border))',
 				input: 'hsl(var(--input))',
 				ring: 'hsl(var(--ring))',

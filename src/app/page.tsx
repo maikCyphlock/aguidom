@@ -1,14 +1,19 @@
 import type { Metadata } from "next";
+import { Archivo } from "next/font/google";
 
-import { Hero } from "@/components/Hero";
-import Experience from "@/components/Experience";
-import Athletes from "@/components/Athletes";
-import Training from "@/components/Plans";
-import Pricing from "@/components/Pricing";
-import InstagramSection from "@/components/instagramClient";
+import { Landing } from "@/components/landing/Landing";
 import { ContactForm } from "@/components/ContactForm";
 import { Sponsor } from "@/components/Sponsor";
 import { Footer } from "@/components/Footer";
+
+const archivo = Archivo({
+  subsets: ["latin"],
+  axes: ["wdth"],
+  variable: "--font-archivo",
+});
+
+// La portada anuncia la próxima práctica: el HTML se renueva cada cinco minutos.
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: "Club Aguidom | Atletismo en Acarigua, Portuguesa · 25 Años",
@@ -24,14 +29,9 @@ export const metadata: Metadata = {
 
 export default function Home() {
   return (
-    <div className="scroll-smooth">
+    <div className={archivo.variable}>
       <main>
-        <Hero />
-        <Experience />
-        <Athletes />
-        <Training />
-        <Pricing />
-        <InstagramSection />
+        <Landing />
         <ContactForm />
         <Sponsor />
       </main>

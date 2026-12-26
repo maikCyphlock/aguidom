@@ -50,3 +50,15 @@ export const TRAINING_DAYS = [
   { label: "S", name: "Sábado", active: false },
   { label: "D", name: "Domingo", active: false },
 ];
+
+// Fechas sin práctica (feriados, vacaciones, lluvia), en formato "AAAA-MM-DD".
+// La portada las salta al anunciar la próxima práctica.
+export const SUSPENDED_DATES: string[] = [];
+
+export const PRACTICE_SCHEDULE = {
+  days: TRAINING_DAYS,
+  times: SESSIONS.map((session) => session.time),
+  suspended: SUSPENDED_DATES,
+};
+
+export const MONTHLY_FEE = "$15";
