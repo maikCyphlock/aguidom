@@ -8,6 +8,7 @@ import {
   WHATSAPP_URL,
 } from "@/consts/club";
 import { formatTime, getNextPractice } from "@/lib/next-practice";
+import { Animation } from "./Animation";
 import { NextPracticeTitle, SeeYouTitle } from "./NextPractice";
 
 const card =
@@ -180,6 +181,10 @@ export function Landing() {
           </div>
         </div>
       </section>
+
+      <div className="mx-auto max-w-[1320px] px-4 pt-20 md:px-10 md:pt-36">
+        <Animation />
+      </div>
 
       <section
         id="historia"
