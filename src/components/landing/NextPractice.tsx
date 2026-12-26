@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { PRACTICE_SCHEDULE } from "@/consts/club";
+import { PRACTICE_SCHEDULE, VACATION_RETURN } from "@/consts/club";
 import { getNextPractice, type NextPractice } from "@/lib/next-practice";
 
 /**
@@ -23,6 +23,13 @@ function useNextPractice(initial: NextPractice | null) {
 
 export function NextPracticeTitle({ initial }: { initial: NextPractice | null }) {
   const next = useNextPractice(initial);
+  if (VACATION_RETURN) {
+    return (
+      <>
+        Volvemos a la pista <span className="text-lima">{VACATION_RETURN}</span>
+      </>
+    );
+  }
   if (!next) return <>Atletismo de pista en Acarigua</>;
   return (
     <>
@@ -36,5 +43,5 @@ export function NextPracticeTitle({ initial }: { initial: NextPractice | null })
 
 export function SeeYouTitle({ initial }: { initial: NextPractice | null }) {
   const next = useNextPractice(initial);
-  return <>Nos vemos {next ? next.day : "en la pista"}</>;
+  return <>Nos vemos {VACATION_RETURN ?? next?.day ?? "en la pista"}</>;
 }

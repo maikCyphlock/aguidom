@@ -55,6 +55,11 @@ export const TRAINING_DAYS = [
 // La portada las salta al anunciar la próxima práctica.
 export const SUSPENDED_DATES: string[] = [];
 
+// Vacaciones sin día de regreso confirmado: la portada dice "Volvemos a la pista
+// en enero" y no anuncia ninguna práctica. Con la fecha exacta, pon null aquí y
+// los días sin práctica en SUSPENDED_DATES.
+export const VACATION_RETURN: string | null = "en enero";
+
 export const PRACTICE_SCHEDULE = {
   days: TRAINING_DAYS,
   times: SESSIONS.map((session) => session.time),
