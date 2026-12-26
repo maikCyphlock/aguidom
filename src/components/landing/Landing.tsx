@@ -9,6 +9,7 @@ import {
 } from "@/consts/club";
 import { formatTime, getNextPractice } from "@/lib/next-practice";
 import { Animation } from "./Animation";
+import { Doubts } from "./Doubts";
 import { NextPracticeTitle, SeeYouTitle } from "./NextPractice";
 
 const card =
@@ -146,6 +147,8 @@ export function Landing() {
           className="landing-hero-photo h-auto w-[min(980px,114vw)] max-w-none"
         />
       </section>
+
+      <Doubts />
 
       <section
         id="entrenamiento"

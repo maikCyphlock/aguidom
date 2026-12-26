@@ -4,9 +4,12 @@
  */
 
 export const PHONE = "+58 422 525 9367";
-export const WHATSAPP_URL =
-  "https://wa.me/584225259367?text=" +
-  encodeURIComponent("Hola, quiero información para inscribirme en el Club Aguidom.");
+/** Enlace de WhatsApp con el primer mensaje ya escrito. */
+export const whatsappUrl = (message: string) =>
+  `https://wa.me/584225259367?text=${encodeURIComponent(message)}`;
+export const WHATSAPP_URL = whatsappUrl(
+  "Hola, quiero información para inscribirme en el Club Aguidom.",
+);
 
 export const EMAIL = "team@aguidom.com";
 
