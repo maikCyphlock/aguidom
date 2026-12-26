@@ -166,3 +166,7 @@
     linear-gradient(transparent, #000 14%, #000 72%, transparent 96%);
   mask-composite: intersect;
 }
+
+.landing-closing-photo {
+  mask-image: linear-gradient(transparent, #000 22%, #000 70%, transparent);
+}

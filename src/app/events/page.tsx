@@ -18,7 +18,7 @@ type EventItem = {
 };
 
 const events: EventItem[] = [
-  { name: "SpeedChamp 3 · 24 de octubre en Acarigua", status: "Hecho", image: "/events/speedchamp.webp", href: "https://speedchamp.aguidom.me" },
+  { name: "SpeedChamp 3 · 24 de octubre en Acarigua", status: "Hecho", image: "/events/speedchamp-3.webp", href: "https://speedchamp.aguidom.me" },
   { name: "Taller de atletismo para adultos", status: "Hecho", image: "/events/taller-atletismo.png", href: "/events/taller-atletismo" },
   { name: "Plan vacacional de niños", status: "Hecho", image: "/events/plan-vacional.png", href: null },
 ];

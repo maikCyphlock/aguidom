@@ -186,10 +186,10 @@ export function Landing() {
         className="mx-auto grid max-w-[1320px] scroll-mt-24 items-center gap-10 px-5 pt-20 md:px-10 md:pt-36 lg:grid-cols-2 lg:gap-16"
       >
         <img
-          src="/landing/profe.webp"
-          alt="Dos hombres abrazados en la pista del estadio, uno con cronómetro al cuello"
+          src="/landing/entrenador.webp"
+          alt="Entrenador con la camisa del Club Aguidom hablando por micrófono en el estadio"
           loading="lazy"
-          className="h-[clamp(380px,42vw,580px)] w-full rounded-[30px] object-cover object-[60%_30%]"
+          className="h-[clamp(380px,42vw,580px)] w-full rounded-[30px] object-cover object-[50%_20%]"
         />
         <div id="atletas" className="flex scroll-mt-24 flex-col gap-6">
           <h2 className={`${display} text-[clamp(2rem,3.6vw,3.375rem)]`}>
@@ -206,11 +206,17 @@ export function Landing() {
         </div>
       </section>
 
-      <section className="flex flex-col items-center gap-8 px-5 py-24 text-center md:py-40">
-        <h2 className={`${display} text-[clamp(2.375rem,6vw,5.5rem)]`}>
+      <section className="flex flex-col items-center gap-8 pt-24 text-center md:pt-40">
+        <h2 className={`${display} px-5 text-[clamp(2.375rem,6vw,5.5rem)]`}>
           <SeeYouTitle initial={initial} />
         </h2>
         <WhatsAppButton />
+        <img
+          src="/landing/salida.webp"
+          alt="Atleta del Club Aguidom agachada en la línea de salida, con la cabeza baja"
+          loading="lazy"
+          className="landing-closing-photo h-[clamp(420px,61vw,980px)] w-full object-cover"
+        />
       </section>
     </div>
   );
