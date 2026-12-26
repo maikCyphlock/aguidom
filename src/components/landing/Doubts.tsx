@@ -1,8 +1,11 @@
 import type { ReactNode } from "react";
 import {
+  FREE_TRIAL,
   INSTAGRAM,
   MAP_LINK,
+  MIN_AGE,
   MONTHLY_FEE,
+  PRACTICE_LENGTH,
   SESSIONS,
   TRAINING_DAYS,
   whatsappUrl,
@@ -22,15 +25,18 @@ const days = new Intl.ListFormat("es").format(
 
 const firstSteps = [
   "Nos escribes y nos cuentas su edad.",
-  "Coordinamos contigo su primera práctica.",
-  "Si le gusta, sigue. No hay permanencia mínima.",
+  `Viene a practicar. ${FREE_TRIAL} y puedes quedarte a ver.`,
+  "Si le gusta, se inscribe. No hay permanencia mínima.",
 ];
 
 const details = [
   ["Entrenador", "Prof. Douglas Aguilar, fundador del club, en la pista desde 1999."],
   ...SESSIONS.map((session) => [formatTime(session.time), `${session.focus}. ${session.detail}`]),
   ["Días", `Los ${days}.`],
-  ["Cuota", `${MONTHLY_FEE} al mes. Sin matrícula.`],
+  ["Duración", `${PRACTICE_LENGTH} cada práctica.`],
+  ["Edad", `Desde los ${MIN_AGE} años. También jóvenes y adultos.`],
+  ["Cuota", `${MONTHLY_FEE} al mes. Sin matrícula. ${FREE_TRIAL}.`],
+  ["Familia", "El representante puede quedarse a ver la práctica."],
   [
     "Incluye",
     "Entrenamiento en la pista, plan según edad y nivel, chequeo de fisioterapeuta y participación en competencias.",
@@ -96,7 +102,7 @@ export function Doubts() {
             {MONTHLY_FEE}
           </strong>
           <span className="mt-3 block">
-            Al mes, sin matrícula. Los {days}. Elige tu hora:
+            Al mes, sin matrícula. {FREE_TRIAL}. Entrenamos {days}. Elige tu hora:
           </span>
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -128,7 +134,7 @@ export function Doubts() {
       </Doubt>
 
       <Doubt question="Nunca ha entrenado">
-        <p>No importa, puede empezar igual. El plan se adapta a su edad y a su nivel. Se empieza así:</p>
+        <p>No importa, puede empezar desde los {MIN_AGE} años. El plan se adapta a su edad y a su nivel. Se empieza así:</p>
         <ol className="flex flex-col gap-3 text-[#f4f6ef]">
           {firstSteps.map((step, i) => (
             <li key={step} className="flex items-center gap-4">

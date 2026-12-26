@@ -68,3 +68,8 @@ export const PRACTICE_SCHEDULE = {
 };
 
 export const MONTHLY_FEE = "$15";
+
+// Confirmado por el club el 26-dic-2026.
+export const MIN_AGE = 5;
+export const PRACTICE_LENGTH = "1 hora y 40 minutos";
+export const FREE_TRIAL = "Los dos primeros días son gratis";
