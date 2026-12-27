@@ -56,6 +56,8 @@ Binance no tiene ambiente de pruebas para los pagos recibidos: su red de prueba 
 
 ### Publicar
 
+Publicado como prueba el 27-dic-2026 en https://aguidom.azdev.workers.dev, sin secretos (WhatsApp, Binance y correo apagados). Se publica desde `~/aguidom-cloudflare`, en la computadora de Maikol. Los pasos 1 y 2 ya están hechos.
+
 1. `npx wrangler login` (lo hace Maikol).
 2. `npx wrangler d1 create aguidom` y poner el `database_id` en `wrangler.jsonc`.
 3. `bun run cloudflare:publicar`.
