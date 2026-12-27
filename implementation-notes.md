@@ -33,6 +33,13 @@ Rama `feat/pago-binance`, que sale de `feat/crm-interesados` (lo que está en el
 - No hay tarea programada: se consulta al abrir el portal o el panel y al tocar "Ya pagué", como máximo cada 5 segundos.
 - El método se reconoce porque su nombre en Ajustes contiene "Binance".
 
+## Cambio de rumbo (27-dic-2026)
+
+- Maikol dijo que cree que dejará AWS y pasará todo a Cloudflare. Se detuvo la subida a Amplify: no se desplegó nada ni se aplicó la migración de Binance.
+- Cloudflare no ofrece Postgres propio (solo D1, que es SQLite), y las reglas de pago viven en Postgres. Propuesta: web en Cloudflare y base en Neon. Falta que Maikol decida.
+- Por seguridad no se borra nada en AWS hasta que lo nuevo funcione.
+- Binance no tiene ambiente de pruebas para la consulta de pagos recibidos: su red de prueba no incluye las rutas `/sapi`. La prueba será con un pago real pequeño desde otra cuenta.
+
 ## Para retomar
 
 - Código: `migrations/20261227230000_binance.sql` (reglas), `src/app/api/binance` (consulta), `puente-binance/` (función en São Paulo), `Portal.tsx` y `Payments.tsx` (pantallas).
