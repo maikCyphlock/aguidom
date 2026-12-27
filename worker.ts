@@ -1,6 +1,6 @@
 // Entrada en Cloudflare. El plan gratis da 10 ms de procesador por visita, y solo
 // despertar a Next cuesta más. Por eso las páginas, que ya vienen hechas, y las
-// rutas del portal se atienden aquí. Next atiende el resto.
+// rutas del portal se atienden aquí. A Next solo le quedan las imágenes.
 // Los archivos de .open-next los crea `bun run cloudflare`.
 import next from "./.open-next/worker.js";
 import { runWithCloudflareRequestContext } from "./.open-next/cloudflare/init.js";
@@ -26,10 +26,15 @@ const READY = new Set<string>(pages);
 
 const worker = {
   async fetch(request: Request, env: Env, ctx: unknown): Promise<Response> {
-    const { pathname, origin } = new URL(request.url);
+    const { pathname, origin, search } = new URL(request.url);
     // Al tocar un enlace Next pide aquí otra cosa (RSC). Recibe la página y la abre completa.
-    if ((request.method === "GET" || request.method === "HEAD") && READY.has(pathname)) {
-      return env.ASSETS.fetch(new Request(`${origin}/_paginas${pathname}`, request));
+    if ((request.method === "GET" || request.method === "HEAD") && !/^\/(api|_next|cdn-cgi)\//.test(pathname)) {
+      const path = pathname.replace(/\/+$/, "") || "/";
+      if (READY.has(path)) {
+        return path === pathname ? env.ASSETS.fetch(new Request(`${origin}/_paginas${pathname}`, request)) : Response.redirect(`${origin}${path}${search}`, 308);
+      }
+      const page = await env.ASSETS.fetch(new Request(`${origin}/_paginas/_no-encontrada`));
+      return new Response(page.body, { status: 404, headers: page.headers });
     }
     const handler = Object.hasOwn(ROUTES, pathname) ? ROUTES[pathname][request.method] : undefined;
     if (handler) return runWithCloudflareRequestContext(request, env, ctx, () => (handler as Handler)(request));

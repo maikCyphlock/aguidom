@@ -50,7 +50,9 @@ Donde me aparté de como estaba:
 4. `migrations/` y `tests/db/` (Postgres) se quedan en la rama hasta que D1 esté en uso. Ya no se usan.
 5. El puente de Binance sigue en Vercel, São Paulo. No se comprobó si Cloudflare podría consultar a Binance directamente.
 
-Medido en local con 60 atletas y 200 pagos, solo el cálculo de las reglas: portal menos de 1 ms, panel de 2 a 6 ms. Falta medir en Cloudflare de verdad, sobre todo la primera visita después de un rato sin uso. Lo que sigue pasando por Next (artículos del blog, página no encontrada) puede pasarse de 10 ms. Si no cabe, el plan de pago cuesta $5 al mes.
+Medido en Cloudflare el 27-dic-2026 (114 visitas, base vacía): páginas de 0 a 1 ms, sesión hasta 2, portal hasta 6 y tasa hasta 9 (solo 2 muestras). Medido en local con 60 atletas y 200 pagos: portal menos de 1 ms, panel de 2 a 6. Falta medir en Cloudflare el panel con datos. La página "no encontrada" pasaba por Next y llegó a 183 ms; por eso ahora también está ya hecha, igual que los artículos del blog. Si una página nueva no queda hecha al compilar, `scripts/paginas.mjs` detiene la publicación.
+
+Si algún día no cabe, el plan de pago cuesta $5 al mes.
 
 Binance no tiene ambiente de pruebas para los pagos recibidos: su red de prueba no incluye `/sapi`. La prueba será con un pago real pequeño desde otra cuenta.
 

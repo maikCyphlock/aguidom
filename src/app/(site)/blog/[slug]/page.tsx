@@ -13,6 +13,9 @@ type Props = {
 interface pageProps {
   params: Promise<{ slug: string }>;
 }
+/** Todos los artículos quedan hechos al compilar. */
+export const generateStaticParams = () => allDocs.map((doc) => ({ slug: doc.slugAsParams }));
+
 async function getPostFromParams(slug: string) {
   const doc = allDocs.find((doc) => doc.slugAsParams === slug);
 
