@@ -222,7 +222,8 @@ function Accounts({ data, subs }: { data: PortalData; subs: PortalSubscription[]
               <div key={id} className="prt__line">
                 <span>{label && <small>{label}</small>}<b>{value}</b></span>
                 <button className="ag-button" aria-label={`Copiar ${label || value}`} onClick={() => {
-                  void navigator.clipboard.writeText(value).then(() => setCopied(id)).catch(() => {});
+                  // "15 USDT" se copia como 15, que es lo que acepta la casilla de Binance.
+                  void navigator.clipboard.writeText(toPay.includes(line) && line ? String(due) : value).then(() => setCopied(id)).catch(() => {});
                 }}>{copied === id ? "Copiado" : "Copiar"}</button>
               </div>
             );
