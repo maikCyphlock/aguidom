@@ -305,3 +305,71 @@ update media_tickets set expires_at = now() - interval '1 second';
 set role service_role;
 select pg_temp.eq('un permiso vencido no sirve', read_media_ticket(:'permiso'), null::text);
 reset role;
+
+-- Conciliación de Binance
+insert into payment_methods (name) values ('Binance') returning id as binance \gset
+insert into representatives (id, full_name, phone) values
+  ('10000000-0000-0000-0000-0000000000b1', 'Bin Uno', '91'), ('10000000-0000-0000-0000-0000000000b2', 'Bin Dos', '92');
+insert into athletes (id, representative_id, full_name) values
+  ('20000000-0000-0000-0000-0000000000b1', '10000000-0000-0000-0000-0000000000b1', 'Uno A'),
+  ('20000000-0000-0000-0000-0000000000b2', '10000000-0000-0000-0000-0000000000b2', 'Dos A');
+set request.uid = '00000000-0000-0000-0000-00000000000a';
+set role authenticated;
+select create_subscription('20000000-0000-0000-0000-0000000000b1', :'plan', club_today()) as s1 \gset
+select create_subscription('20000000-0000-0000-0000-0000000000b2', :'plan', club_today()) as s2 \gset
+select binance_cents as c1 from representatives where full_name = 'Bin Uno' \gset
+select binance_cents as c2 from representatives where full_name = 'Bin Dos' \gset
+select pg_temp.eq('cada familia tiene céntimos distintos', :c1 <> :c2, true);
+select pg_temp.fails('el panel no puede inventar pagos de Binance', 'select save_binance(''[]'')', 'permission denied');
+reset role;
+set request.uid = '';
+select id as l1 from access_links where representative_id = '10000000-0000-0000-0000-0000000000b1' \gset
+set role anon;
+select pg_temp.fails('anon no puede inventar pagos de Binance', 'select save_binance(''[]'')', 'permission denied');
+select pg_temp.fails('anon no lee lo recibido', 'select * from binance_received', 'permission denied');
+select pg_temp.eq('sin conexión no se muestran céntimos', portal_view(:'l1')->'binance_cents', 'null'::jsonb);
+reset role;
+create function pg_temp.got(id text, amount numeric, at timestamptz default now()) returns jsonb language sql as
+  $$ select jsonb_build_array(jsonb_build_object('id', id, 'amount', amount, 'at', at, 'payer', 'P')) $$;
+set role service_role;
+select pg_temp.eq('la primera consulta pide 7 días', claim_binance_sync() < now() - interval '6 days', true);
+select pg_temp.eq('no se consulta dos veces seguidas', claim_binance_sync(), null::timestamptz);
+select pg_temp.eq('un pago con céntimos se aprueba solo', save_binance(pg_temp.got('t1', 20 + :c1 / 100.0)), 1);
+select pg_temp.eq('el mismo pago no cuenta dos veces', save_binance(pg_temp.got('t1', 20 + :c1 / 100.0)), 0);
+select pg_temp.eq('sin céntimos no se aprueba', save_binance(pg_temp.got('t2', 20)), 0);
+select pg_temp.eq('un pago ajeno al club no se guarda', save_binance(pg_temp.got('t3', 7.77)), 0);
+select pg_temp.eq('un pago viejo no cuenta', save_binance(pg_temp.got('t4', 20 + :c2 / 100.0, now() - interval '8 days')), 0);
+reset role;
+select pg_temp.eq('se guarda solo lo parecido a una mensualidad', (select string_agg(id, ',' order by id) from binance_received), 't1,t2');
+select pg_temp.eq('mueve la fecha de esa familia', (select next_due_on from subscriptions where id = :'s1'), (club_today() + interval '1 month')::date);
+select pg_temp.eq('y no la de otra', (select next_due_on from subscriptions where id = :'s2'), club_today());
+select pg_temp.eq('queda como conciliado', (select source || status::text || coalesce(reviewed_by, '-') from payments where id = (select payment_id from binance_received where id = 't1')), 'binanceapproved-');
+set role anon;
+select pg_temp.eq('conectado, el portal muestra los céntimos', (portal_view(:'l1')->>'binance_cents')::int, :c1);
+reset role;
+set role service_role;
+select submit_portal_payment('10000000-0000-0000-0000-0000000000b2', jsonb_build_array(jsonb_build_object('subscription_id', :'s2')),
+  :'binance', 20 + :c2 / 100.0, 'USD', club_today(), '999', 'image/jpeg', 'AAAA') as pb \gset
+select pg_temp.eq('una captura sola no aprueba nada', save_binance('[]'), 0);
+select pg_temp.eq('la captura se aprueba cuando llega el dinero', save_binance(pg_temp.got('t5', 20 + :c2 / 100.0)), 1);
+reset role;
+select pg_temp.eq('aprueba esa captura, no crea otro pago', (select payment_id from binance_received where id = 't5'), :'pb'::uuid);
+set request.uid = '00000000-0000-0000-0000-00000000000a';
+set role authenticated;
+select reopen_payment(:'pb');
+reset role;
+set role service_role;
+select pg_temp.eq('lo que reabres no se vuelve a aprobar solo', save_binance(pg_temp.got('t5', 20 + :c2 / 100.0)), 0);
+reset role;
+set role authenticated;
+select reject_payment(:'pb', 'Prueba');
+reset role;
+set role service_role;
+select pg_temp.eq('dos meses de una vez', save_binance(pg_temp.got('t6', 40 + :c2 / 100.0)), 1);
+reset role;
+select pg_temp.eq('cubre los dos meses', (select next_due_on from subscriptions where id = :'s2'), (club_today() + interval '2 months')::date);
+-- Dos familias cuyo total coincide: 20 + 0,c1 contra un descuento que lo iguala.
+insert into discounts (subscription_id, kind, value, reason, starts_on) values (:'s2', 'fixed', (:c2 - :c1) / 100.0, 'Empate', '2020-01-01');
+set role service_role;
+select pg_temp.eq('si puede ser de dos familias no se aprueba', save_binance(pg_temp.got('t7', 20 + :c1 / 100.0)), 0);
+reset role;
