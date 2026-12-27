@@ -109,11 +109,13 @@ export default function Portal({ url, publishableKey }: { url: string; publishab
 
   const { data } = state;
   const payable = data.subscriptions.filter((s) => s.status === "active" && !s.has_pending_payment);
-  // Un pago conciliado hoy no pasa por revisión: se dice aquí, o la familia no sabría si llegó.
-  const arrived = data.payments[0]?.status === "approved" && data.payments[0].paid_on === data.today && isBinance({ name: data.payments[0].method_name });
+  // Un pago recién conciliado no pasa por revisión: se dice aquí, o la familia no sabría si llegó.
+  const arrived = data.payments[0]?.status === "approved" && daysBetween(data.payments[0].paid_on, data.today) <= 1 && isBinance({ name: data.payments[0].method_name });
   const waiting = data.subscriptions.filter((s) => s.has_pending_payment);
   const rejected = data.payments[0]?.status === "rejected" ? data.payments[0] : null;
-  const canPay = payable.length > 0 && data.methods.length > 0 && db;
+  // Recién pagado y al día: se esconden los datos para pagar, para que nadie pague dos veces.
+  const settled = arrived && payable.every((s) => s.billing_state === "up_to_date");
+  const canPay = payable.length > 0 && data.methods.length > 0 && !settled && db;
 
   return (
     <main className="prt">
