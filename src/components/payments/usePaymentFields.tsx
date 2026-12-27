@@ -126,7 +126,7 @@ export function usePaymentFields({ today, rates, due, currency: planCurrency, me
       <div className="adm-two">
         {/* Sin moneda elegida de antemano: confundir dólares con bolívares es el error más fácil. */}
         <Select label="Moneda" required value={values.currency} onChange={(e) => set("currency", e.target.value)}>
-          <option value="" disabled>Elige una</option><option value="VES">Bolívares</option><option value="USD">Dólares</option>
+          <option value="" disabled>Elige una</option><option value="VES">Bolívares</option><option value="USD">Dólares o USDT</option>
         </Select>
         <Input label="Monto pagado" inputMode="decimal" autoComplete="off" required value={amount} onChange={(e) => set("amount", e.target.value)} />
         <Input label={method?.requires_reference ? "Referencia" : "Referencia (opcional)"} inputMode="numeric" autoComplete="off" maxLength={60}

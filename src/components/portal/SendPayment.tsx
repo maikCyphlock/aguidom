@@ -4,6 +4,7 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "rea
 import { type Backend, ask } from "@/components/admin/api";
 import { daysBetween, money, parseAmount } from "@/components/admin/format";
 import { Icon, Notice } from "@/components/admin/ui";
+import { guessMethod, isBinance, usdt } from "@/components/payments/binance";
 import { convert, rateOn } from "@/components/payments/rates";
 import { readReceipt } from "@/components/payments/readReceipt";
 import { prepareReceipt } from "@/components/payments/receipt";
@@ -58,6 +59,7 @@ export default function SendPayment({ db, link, data, payable, photo, onClose, o
       if (found) setAnswers((now) => ({
         ...now,
         ...(now.amount ? {} : { amount: found.amount, currency: found.currency }),
+        method: now.method ?? guessMethod(methods, found),
         date: now.date ?? found.date, reference: now.reference ?? found.reference,
       }));
       setReading(false);
@@ -69,7 +71,9 @@ export default function SendPayment({ db, link, data, payable, photo, onClose, o
   const due = sum(dueNow(subs), 1);
   const rate = rateOn(data.rates, answers.date ?? data.today)?.rate;
   const method = methods.find((m) => m.id === answers.method);
-  const currency = answers.currency ?? (answers.amount ? guessCurrency(answers.amount, due, plan, rate) : undefined);
+  const binance = isBinance(method);
+  const paidText = (amount: number, unit: string) => (binance && unit === "USD" ? usdt(amount) : money(amount, unit));
+  const currency = answers.currency ?? (binance ? "USD" : undefined) ?? (answers.amount ? guessCurrency(answers.amount, due, plan, rate) : undefined);
   const credited = answers.amount && currency ? convert(answers.amount, currency, plan, rate) : undefined;
   const chosen = answers.who && subs.filter((s) => answers.who!.includes(s.id));
   const covered: Covered | null = chosen ? { ids: answers.who!, periods: periodsFor(chosen, credited) } : guessCovered(subs, credited);
@@ -106,7 +110,7 @@ export default function SendPayment({ db, link, data, payable, photo, onClose, o
   const title = (text: string) => <h2 ref={top} tabIndex={-1}>{text}</h2>;
   const other = plan === "USD" ? "VES" : "USD";
   // Sin la tasa de ese día se propone con la de hoy: nadie que pagó en bolívares debe ver dólares.
-  const dueOther = convert(due, plan, other, rate ?? rateOn(data.rates, data.today)?.rate);
+  const dueOther = binance && plan === "USD" ? undefined : convert(due, plan, other, rate ?? rateOn(data.rates, data.today)?.rate);
   const suggested = dueOther ?? due;
   const suggestedCurrency = dueOther ? other : plan;
 
@@ -137,7 +141,7 @@ export default function SendPayment({ db, link, data, payable, photo, onClose, o
     body = (
       <>
         {title("¿Cuánto pagaste?")}
-        {suggested > 0 && <button className="ag-button prt__option" onClick={() => answer({ amount: suggested, currency: suggestedCurrency })}>{money(suggested, suggestedCurrency)}</button>}
+        {suggested > 0 && <button className="ag-button prt__option" onClick={() => answer({ amount: suggested, currency: suggestedCurrency })}>{paidText(suggested, suggestedCurrency)}</button>}
         <Write label={suggested > 0 ? "O escribe el monto" : "Escribe el monto"} mode="decimal" read={(text) => {
           const amount = parseAmount(text);
           if (!(amount > 0)) throw new Error("Escribe solo números, por ejemplo 5400,50.");
@@ -168,7 +172,7 @@ export default function SendPayment({ db, link, data, payable, photo, onClose, o
     body = (
       <>
         {title("¿Cuál es el número de referencia?")}
-        <p>Está en tu captura. A veces dice “operación”.</p>
+        <p>Está en tu captura. {binance ? "Dice “ID de la orden” u “Order ID”." : "A veces dice “operación”."}</p>
         <Photo receipt={receipt} />
         <Write label="Número de referencia" mode="numeric" read={(reference) => answer({ reference })} />
       </>
@@ -193,7 +197,8 @@ export default function SendPayment({ db, link, data, payable, photo, onClose, o
     const months = covered!.periods * group[0].interval_months;
     const short = credited === undefined ? 0 : sum(group, covered!.periods) - credited;
     const rows: [Question, string, string][] = [
-      ["amount", "Pagaste", money(answers.amount!, currency!)],
+      ["amount", "Pagaste", paidText(answers.amount!, currency!)],
+      ...(methods.length > 1 ? [["method", "Con", method!.name] as [Question, string, string]] : []),
       ["date", "El día", answers.date === data.today ? `Hoy, ${longDate(answers.date)}` : longDate(answers.date!)],
       ...(answers.reference ? [["reference", "Referencia", answers.reference] as [Question, string, string]] : []),
       ...(subs.length > 1 || months > 1 ? [["who", "Por", `${names(group.map((s) => s.athlete_name))}${months > 1 ? `, ${months} meses` : ""}`] as [Question, string, string]] : []),

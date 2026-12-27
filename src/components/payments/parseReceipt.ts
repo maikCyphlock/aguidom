@@ -1,4 +1,4 @@
-export type ReceiptData = { amount?: number; currency?: "VES" | "USD"; reference?: string; date?: string };
+export type ReceiptData = { amount?: number; currency?: "VES" | "USD"; reference?: string; date?: string; /** Pagado en USDT o USDC: el monto va en dólares, 1 a 1. */ usdt?: true };
 
 const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
@@ -52,8 +52,20 @@ function findAmount(lines: string[]) {
   return candidates.sort((a, b) => b.score - a.score)[0];
 }
 
+/** "-15.00 USDT": las capturas de Binance traen signo y hasta ocho decimales, y el único separador es el decimal. */
+function findUsdt(lines: string[]) {
+  for (const line of lines) {
+    if (/comision|\bfee\b|saldo|balance|tasa/.test(line)) continue;
+    const digits = line.match(/(\d[\d.,]*)\s*usd[tc]\b/)?.[1];
+    if (!digits) continue;
+    const [, whole, decimals] = digits.match(/^(.*?)(?:[.,](\d*))?$/)!;
+    const value = Math.round(Number(`${whole.replace(/\D/g, "")}.${decimals || 0}`) * 100) / 100;
+    if (value > 0) return value;
+  }
+}
+
 function findReference(lines: string[]) {
-  const LABEL = /referencia|\bref\b\.?|(?:nro|numero|n[°ºo]|codigo)\.?\s*(?:de\s+)?(?:la\s+)?(?:operacion|transaccion|comprobante|confirmacion)|\boperacion\s*(?::|n|#|\d)|comprobante\s*(?:n|#|:|\d)/;
+  const LABEL = /\bord(?:er|en)\s*(?:id|n)|\bid\s*(?:de\s+)?(?:la\s+|el\s+)?(?:orden|pedido|transaccion)|\btransaction\s*id|referencia|\bref\b\.?|(?:nro|numero|n[°ºo]|codigo)\.?\s*(?:de\s+)?(?:la\s+)?(?:operacion|transaccion|comprobante|confirmacion)|\boperacion\s*(?::|n|#|\d)|comprobante\s*(?:n|#|:|\d)/;
   // Los lectores confunden la O con el cero entre cifras.
   const digits = (text: string) => text.replace(/(?<=\d)o(?=\d|\b)/g, "0").match(/(?<![\d/:.,-])\d{4,20}(?![\d/:,-])/)?.[0];
   for (let i = 0; i < lines.length; i++) {
@@ -73,6 +85,9 @@ function findReference(lines: string[]) {
 /** Saca los datos del texto de un comprobante. Lo que no encuentra queda sin definir, nunca inventado. */
 export function parseReceipt(text: string, today: string): ReceiptData {
   const lines = plain(text).split("\n").map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const rest = { reference: findReference(lines), date: findDate(lines.join("\n"), today) };
+  const inUsdt = findUsdt(lines);
+  if (inUsdt) return { amount: inUsdt, currency: "USD", usdt: true, ...rest };
   const amount = findAmount(lines);
-  return { amount: amount?.value, currency: amount?.currency, reference: findReference(lines), date: findDate(lines.join("\n"), today) };
+  return { amount: amount?.value, currency: amount?.currency, ...rest };
 }

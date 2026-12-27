@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { type Backend, type BillingState, type Method, type Payment, ask, connect } from "@/components/admin/api";
 import { daysBetween, money, shortDate } from "@/components/admin/format";
 import { Icon, Notice, PaymentBadge } from "@/components/admin/ui";
+import { isBinance, usdt } from "@/components/payments/binance";
 import { type Rate, convert, rateOn, syncRates } from "@/components/payments/rates";
 import { preloadReader } from "@/components/payments/readReceipt";
 import SendPayment, { photoMethods } from "./SendPayment";
@@ -125,7 +126,7 @@ export default function Portal({ url, publishableKey }: { url: string; publishab
       {payable.length > 0 && <Due subs={payable} data={data} />}
       {canPay && (
         <>
-          <Accounts data={data} />
+          <Accounts data={data} subs={payable} />
           <section className="prt__step">
             <h2>{photoMethods(data).some((m) => m.details) ? "2. Manda la captura" : "Manda la captura"}</h2>
             <label className="ag-button ag-button--primary prt__big prt__pick">
@@ -201,17 +202,20 @@ function Due({ subs, data }: { subs: PortalSubscription[]; data: PortalData }) {
 }
 
 /** Los datos para pagar, uno por línea y cada uno con su botón de copiar. */
-function Accounts({ data }: { data: PortalData }) {
+function Accounts({ data, subs }: { data: PortalData; subs: PortalSubscription[] }) {
   const [copied, setCopied] = useState("");
   const methods = photoMethods(data).filter((m) => m.details);
   if (methods.length === 0) return null;
+  // Arriba el total se ve en bolívares: a quien paga con Binance hay que decirle cuántos USDT mandar.
+  const due = dueNow(subs.filter((s) => s.currency === subs[0].currency)).reduce((sum, s) => sum + Number(s.quotes[0].amount_due), 0);
+  const toPay = subs[0].currency === "USD" && due > 0 ? `Manda: ${usdt(due)}\n` : "";
   return (
     <section className="prt__step">
       <h2>1. Paga con estos datos</h2>
       {methods.map((m) => (
         <div key={m.id} className="adm-card prt__card">
           <h3>{m.name}</h3>
-          {m.details.split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
+          {`${isBinance(m) ? toPay : ""}${m.details}`.split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
             const [, label, value] = line.match(/^([^:]{1,30}):\s*(.+)$/) ?? [null, "", line];
             const id = `${m.id}${line}`;
             return (

@@ -58,7 +58,7 @@ function flatten(image: ImageBitmap, target: number) {
 export function agree(reads: ReceiptData[]): ReceiptData {
   const vote = <K extends keyof ReceiptData>(key: K) =>
     reads.map((r) => r[key]).find((value, i, all) => value !== undefined && all.indexOf(value) !== i);
-  return { amount: vote("amount"), currency: vote("currency"), reference: vote("reference"), date: vote("date") };
+  return { amount: vote("amount"), currency: vote("currency"), reference: vote("reference"), date: vote("date"), usdt: vote("usdt") };
 }
 
 // A estos anchos se leyeron mejor las cifras grandes de los comprobantes. Cada
@@ -81,6 +81,11 @@ export async function readReceipt(file: File, today: string): Promise<ReceiptDat
         reads.push(await read(width));
         const { amount, reference, date } = agree(reads);
         if (amount && reference && date) break;
+      }
+      // Leído como un solo bloque se pierde una cifra mucho más grande que el resto, como en Binance.
+      if (!agree(reads).amount) {
+        await reader.setParameters({ tessedit_pageseg_mode: "3" as PSM });
+        for (const width of [640, 800]) reads.push(await read(width));
       }
       return agree(reads);
     })();

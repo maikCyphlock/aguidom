@@ -217,7 +217,7 @@ function Methods({ title }: { title: string }) {
             return ask(method ? db.from("payment_methods").update(row).eq("id", method.id) : db.from("payment_methods").insert(row));
           }}>
           <Input label="Nombre" name="name" required maxLength={80} defaultValue={method?.name} />
-          <Field label="Datos para pagar" hint="Uno por línea, como Banco: nombre del banco.">
+          <Field label="Datos para pagar" hint="Uno por línea, como Banco: nombre del banco. Para Binance, llama Binance al método y pon tu correo o Pay ID.">
             {(a) => <textarea className="ag-field__input" {...a} name="details" maxLength={600} defaultValue={method?.details} placeholder={"Banco: \nTeléfono: \nCédula: "} />}
           </Field>
           <div>

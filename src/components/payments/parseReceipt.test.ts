@@ -24,6 +24,13 @@ describe("parseReceipt", () => {
   it("lee pagos en dólares", () => {
     expect(read("Enviaste $15.00\nConfirmación\n12/20/2026")).toMatchObject({ amount: 15, currency: "USD", date: undefined });
   });
+  it("lee pagos de Binance en USDT", () => {
+    const paid = { amount: 15, currency: "USD", usdt: true, reference: "351234567890123456", date: "2026-12-23" };
+    expect(read("Detalles\n-15.00 USDT\nCompletado\nFecha 2026-12-23 14:30:05\nID de la orden 351234567890123456")).toEqual(paid);
+    expect(read("Payment Details\nAmount\n15 USDT\nFee 0 USDT\nOrder ID\n351234567890123456\nTime 2026-12-23 14:30:05")).toEqual(paid);
+    expect(read("Enviaste 12.50000000 USDT")).toMatchObject({ amount: 12.5, usdt: true });
+    expect(read("Total 1,015.50 USDT")).toMatchObject({ amount: 1015.5 });
+  });
   it("no inventa lo que no está", () => {
     expect(read("Hola, te mando la foto mañana 31/12/2026")).toEqual({ amount: undefined, currency: undefined, reference: undefined, date: undefined });
   });
