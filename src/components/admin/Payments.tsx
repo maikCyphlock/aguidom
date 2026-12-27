@@ -6,6 +6,7 @@ import { type Data, type Payment, ask, loadReceipt } from "./api";
 import { daysBetween, matches, money, shortDate } from "./format";
 import { Avatar, Badge, Dialog, DialogActions, Empty, Icon, Input, Notice, PaymentBadge } from "./ui";
 import { WhatsApp, reviewMessage } from "./whatsapp";
+import { isBinance, usdt } from "@/components/payments/binance";
 
 /** Nombres de los atletas que cubre un pago y de quien lo hizo. */
 function usePeople() {
@@ -150,6 +151,8 @@ function Detail({ payment: p, onBack }: { payment: Payment; onBack: () => void }
         {!open && <PaymentBadge status={p.status} />}
       </div>
       {open && repeated && <Notice tone="danger">Referencia repetida. Compárala en tu banco.</Notice>}
+      {open && isBinance({ name: p.method_name }) && <InBinance payment={p} />}
+      {p.status === "approved" && !p.reviewed_by && <p className="adm-muted">Aprobado solo: el dinero llegó a Binance.</p>}
       {open && noRate && <Notice tone="warning">Falta la tasa del {shortDate(p.paid_on)}. Escríbela en Ajustes, Tasa del día.</Notice>}
       {p.rejection_reason && <Notice tone="danger">{p.rejection_reason}</Notice>}
       <div className="adm-match" data-ok={!noRate && !missing}>
@@ -190,6 +193,26 @@ function Detail({ payment: p, onBack }: { payment: Payment; onBack: () => void }
       )} />}
     </section>
   );
+}
+
+/** Lo que llegó a Binance por ese monto y cerca de esa fecha, para no tener que abrir la app. */
+function InBinance({ payment: p }: { payment: Payment }) {
+  const { db } = useAdmin();
+  const [rows, setRows] = useState<{ id: string; amount: number; payer_name: string | null; received_on: string }[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const sync = await ask<{ synced_at: string | null }>(db.from("binance_sync").select("synced_at").single());
+      if (!sync.synced_at) return;
+      const found = await ask<NonNullable<typeof rows>>(db.from("binance_received").select("id, amount, payer_name, received_on").is("payment_id", null).order("received_at"));
+      if (live) setRows(found.filter((r) => Math.abs(Number(r.amount) - Number(p.paid_amount)) < 0.01 && Math.abs(daysBetween(r.received_on, p.paid_on)) <= 3));
+    })().catch(() => {});
+    return () => { live = false; };
+  }, [db, p.paid_amount, p.paid_on]);
+
+  if (!rows) return null;
+  if (rows.length === 0) return <Notice tone="warning">No vemos este pago en Binance.</Notice>;
+  return <Notice>En Binance: {rows.map((r) => `${usdt(Number(r.amount))}${r.payer_name ? ` de ${r.payer_name}` : ""}, ${shortDate(r.received_on)}`).join("; ")}</Notice>;
 }
 
 function Receipt({ payment }: { payment: Payment }) {

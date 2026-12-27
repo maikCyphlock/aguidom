@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { type Backend, type BillingState, type Method, type Payment, ask, connect } from "@/components/admin/api";
 import { daysBetween, money, shortDate } from "@/components/admin/format";
 import { Icon, Notice, PaymentBadge } from "@/components/admin/ui";
-import { isBinance, usdt } from "@/components/payments/binance";
+import { isBinance, syncBinance, usdt } from "@/components/payments/binance";
 import { type Rate, convert, rateOn, syncRates } from "@/components/payments/rates";
 import { preloadReader } from "@/components/payments/readReceipt";
 import SendPayment, { photoMethods } from "./SendPayment";
@@ -32,6 +32,8 @@ export type PortalData = {
   payments: PortalPayment[];
   methods: Omit<Method, "active">[];
   rates: Rate[];
+  /** Céntimos con los que se reconoce a esta familia. Null: Binance se revisa con captura. */
+  binance_cents: number | null;
 };
 
 const CLUB_WHATSAPP = "https://wa.me/584262499393";
@@ -70,7 +72,10 @@ export default function Portal({ url, publishableKey }: { url: string; publishab
   useEffect(() => {
     void load();
     void syncRates().then((news) => { if (news) void load(); });
-    const onVisible = () => { if (document.visibilityState === "visible") void load(); };
+    // Al volver de la app de Binance el pago ya suele estar.
+    const check = () => void syncBinance().then((approved) => { if (approved) void load(); });
+    check();
+    const onVisible = () => { if (document.visibilityState === "visible") { void load(); check(); } };
     const onHash = () => { setSent(false); setPhoto(null); setState({ kind: "loading" }); void load(); };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("hashchange", onHash);
@@ -104,6 +109,8 @@ export default function Portal({ url, publishableKey }: { url: string; publishab
 
   const { data } = state;
   const payable = data.subscriptions.filter((s) => s.status === "active" && !s.has_pending_payment);
+  // Un pago conciliado hoy no pasa por revisión: se dice aquí, o la familia no sabría si llegó.
+  const arrived = data.payments[0]?.status === "approved" && data.payments[0].paid_on === data.today && isBinance({ name: data.payments[0].method_name });
   const waiting = data.subscriptions.filter((s) => s.has_pending_payment);
   const rejected = data.payments[0]?.status === "rejected" ? data.payments[0] : null;
   const canPay = payable.length > 0 && data.methods.length > 0 && db;
@@ -120,13 +127,16 @@ export default function Portal({ url, publishableKey }: { url: string; publishab
           </div>
         )}
       </div>
+      {arrived && waiting.length === 0 && (
+        <div className="prt__done" role="status"><Icon name="check" /><strong>¡Listo! Tu pago llegó</strong><span>No tienes que hacer nada más.</span></div>
+      )}
       {rejected && waiting.length === 0 && <Notice tone="danger">Tu último pago no pasó: {rejected.rejection_reason}. Manda la captura otra vez.</Notice>}
       {data.subscriptions.length === 0 && <Notice>No tienes atletas inscritos ahora. Escríbele al club si crees que es un error.</Notice>}
 
       {payable.length > 0 && <Due subs={payable} data={data} />}
       {canPay && (
         <>
-          <Accounts data={data} subs={payable} />
+          <Accounts data={data} subs={payable} onPaid={async () => { await syncBinance(); await load(); }} />
           <section className="prt__step">
             <h2>{photoMethods(data).some((m) => m.details) ? "2. Manda la captura" : "Manda la captura"}</h2>
             <label className="ag-button ag-button--primary prt__big prt__pick">
@@ -202,13 +212,17 @@ function Due({ subs, data }: { subs: PortalSubscription[]; data: PortalData }) {
 }
 
 /** Los datos para pagar, uno por línea y cada uno con su botón de copiar. */
-function Accounts({ data, subs }: { data: PortalData; subs: PortalSubscription[] }) {
+function Accounts({ data, subs, onPaid }: { data: PortalData; subs: PortalSubscription[]; onPaid: () => Promise<void> }) {
   const [copied, setCopied] = useState("");
+  const [paid, setPaid] = useState<"no" | "checking" | "missing">("no");
   const methods = photoMethods(data).filter((m) => m.details);
   if (methods.length === 0) return null;
   // Arriba el total se ve en bolívares: a quien paga con Binance hay que decirle cuántos USDT mandar.
   const due = dueNow(subs.filter((s) => s.currency === subs[0].currency)).reduce((sum, s) => sum + Number(s.quotes[0].amount_due), 0);
-  const toPay = subs[0].currency === "USD" && due > 0 ? `Manda: ${usdt(due)}\n` : "";
+  const cents = data.binance_cents ?? 0;
+  const amount = due + cents / 100;
+  const inDollars = subs[0].currency === "USD" && due > 0;
+  const toPay = inDollars ? `${cents ? "Manda exactamente" : "Manda"}: ${usdt(amount)}\n` : "";
   return (
     <section className="prt__step">
       <h2>1. Paga con estos datos</h2>
@@ -223,11 +237,23 @@ function Accounts({ data, subs }: { data: PortalData; subs: PortalSubscription[]
                 <span>{label && <small>{label}</small>}<b>{value}</b></span>
                 <button className="ag-button" aria-label={`Copiar ${label || value}`} onClick={() => {
                   // "15 USDT" se copia como 15, que es lo que acepta la casilla de Binance.
-                  void navigator.clipboard.writeText(toPay.includes(line) && line ? String(due) : value).then(() => setCopied(id)).catch(() => {});
+                  void navigator.clipboard.writeText(toPay.includes(line) && line ? String(Math.round(amount * 100) / 100) : value).then(() => setCopied(id)).catch(() => {});
                 }}>{copied === id ? "Copiado" : "Copiar"}</button>
               </div>
             );
           })}
+          {isBinance(m) && inDollars && cents > 0 && (
+            <div className="prt__auto">
+              <p role="status">{paid === "missing"
+                ? "Todavía no llega. Espera un minuto y toca otra vez. Si mandaste otro monto, manda la captura."
+                : "Con esos céntimos sabemos que eres tú. No hace falta captura."}</p>
+              <button className="ag-button ag-button--primary prt__big" disabled={paid === "checking"} onClick={async () => {
+                setPaid("checking");
+                await onPaid();
+                setPaid("missing");
+              }}>{paid === "checking" ? "Buscando tu pago…" : "Ya pagué con Binance"}</button>
+            </div>
+          )}
         </div>
       ))}
     </section>

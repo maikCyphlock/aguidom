@@ -32,7 +32,7 @@ export type Payment = {
   id: string;
   representative_id: string;
   status: "pending" | "approved" | "rejected";
-  source: "portal" | "admin";
+  source: "portal" | "admin" | "binance";
   method_id: string;
   method_name: string;
   reference: string | null;
@@ -43,6 +43,8 @@ export type Payment = {
   paid_on: string;
   submitted_at: string;
   reviewed_at: string | null;
+  /** Null en un pago aprobado: lo concilió el sistema. */
+  reviewed_by: string | null;
   rejection_reason: string | null;
   /** Bolívares por dólar en la fecha del pago. Null si pagó en la moneda del plan o si falta la tasa. */
   exchange_rate: number | null;

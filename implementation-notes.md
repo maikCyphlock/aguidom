@@ -19,7 +19,12 @@ Rama `feat/pago-binance`, que sale de `feat/crm-interesados` (lo que está en el
    Por qué: probado el 27-dic-2026, Binance responde 451 a servidores de EE. UU., donde está el portal, y 200 desde São Paulo.
    Opción segura: la clave de Binance es de solo lectura y vive únicamente en esa función, que exige una contraseña y devuelve solo pagos recibidos en USDT o USDC.
 
+3. **El puente quedó publicado, pero sin claves.** Es el proyecto `aguidom-puente-binance` en el Vercel de Maikol. Sin claves responde 503 y no hace nada; las pone Maikol.
+4. **El portal no se desplegó.** Hay una migración nueva y eso se hace desde la computadora de Maikol, con su permiso.
+
 ## Decisiones
+
+- Sin conexión con Binance, todo sigue como antes: 15 USDT, captura y aprobación a mano.
 
 - Se aprueba solo si hay una única respuesta posible. Con cualquier duda queda para revisar a mano.
 - Cada pago recibido se usa una sola vez. Si Maikol reabre un pago conciliado, no se vuelve a aprobar solo.
@@ -28,7 +33,12 @@ Rama `feat/pago-binance`, que sale de `feat/crm-interesados` (lo que está en el
 - No hay tarea programada: se consulta al abrir el portal o el panel y al tocar "Ya pagué", como máximo cada 5 segundos.
 - El método se reconoce porque su nombre en Ajustes contiene "Binance".
 
+## Para retomar
+
+- Código: `migrations/20261227230000_binance.sql` (reglas), `src/app/api/binance` (consulta), `puente-binance/` (función en São Paulo), `Portal.tsx` y `Payments.tsx` (pantallas).
+- Pruebas: `tests/db/run.sh` y `npx vitest run src/components puente-binance`.
+
 ## Pendiente
 
-- Probar con una clave real y un pago real: hasta ahora todo es con datos inventados.
+- Probar con una clave real y un pago real: hasta ahora todo es con datos inventados. El aviso de Binance en el panel solo pasó la revisión de tipos; no se miró en pantalla.
 - La especificación TLA+ (rama `feat/especificacion-tla`) no incluye esta conciliación.

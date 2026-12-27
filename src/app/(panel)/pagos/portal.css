@@ -29,6 +29,7 @@
 .prt__line { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-block-size: 4rem; border-block-start: 1px solid hsl(var(--border)); }
 .prt__card h3 { margin-block-end: .625rem; }
 .prt__line > span { display: grid; min-inline-size: 0; line-height: 1.3; overflow-wrap: anywhere; }
+.prt__auto { display: grid; gap: .75rem; padding-block: .75rem 1rem; border-block-start: 1px solid hsl(var(--border)); }
 .prt__line small { font-size: .9375rem; color: hsl(var(--muted-foreground)); }
 .prt__line .ag-button { flex: none; min-inline-size: 6.5rem; }
 
