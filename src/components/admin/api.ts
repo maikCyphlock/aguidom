@@ -1,9 +1,22 @@
-import { createClient } from "@aws-amplifygen3/backend-client-js";
+type Answer = { data: unknown; error: { message: string; code?: string } | null };
+export type Backend = { rpc: (name: string, args?: Record<string, unknown>) => Promise<Answer> };
 
-export type Backend = ReturnType<typeof connect>;
+/** Pide cosas al servidor: "panel" exige haber entrado y "portal", el enlace de la familia. */
+export const connect = (who: "panel" | "portal"): Backend => ({
+  rpc: async (name, args = {}) => {
+    try {
+      const response = await fetch(`/api/${who}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, args }) });
+      return await response.json();
+    } catch (error) {
+      return { data: null, error: { message: (error as Error).message } };
+    }
+  },
+});
 
-export const connect = (url: string, key: string) =>
-  createClient(url, key, { auth: { locale: "es" } });
+/** Crea una fila de Ajustes, un descuento o un interesado, o edita la que tenga ese id. */
+export const save = (db: Backend, table: string, row: Record<string, unknown>, id?: string | number) =>
+  ask(db.rpc("save", { p_table: table, p_row: row, p_id: id ?? null }));
+export const remove = (db: Backend, table: string, id: string) => ask(db.rpc("remove", { p_table: table, p_id: id }));
 
 export type BillingState = "up_to_date" | "due_soon" | "grace" | "overdue" | "paused" | "cancelled";
 
@@ -178,10 +191,8 @@ export type Data = {
   rates: { day: string; rate: number; source: "bcv" | "manual" }[];
 };
 
-type Result = PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>;
-
-/** Los errores que lanza la base ya vienen en español; el resto se traduce. */
-export async function ask<T>(request: Result): Promise<T> {
+/** Los errores que lanzan las reglas ya vienen en español; el resto se traduce. */
+export async function ask<T>(request: Promise<Answer>): Promise<T> {
   const { data, error } = await request;
   if (!error) return data as T;
   if (error.code === "P0001" || error.code === "42501") throw new Error(error.message);
@@ -192,50 +203,17 @@ export async function ask<T>(request: Result): Promise<T> {
   throw new Error("No pudimos completar la acción. Revisa tu conexión e intenta de nuevo.");
 }
 
-const ITEMS = "*, payment_items(subscription_id, periods, amount_due, discount_amount, period_end)";
-const HISTORY_LIMIT = 200;
-
 const whatsappConnected = () =>
   fetch("/api/whatsapp/enviar").then((r) => r.json()).then((r) => Boolean(r.connected), () => false);
 
 export async function loadAll(db: Backend): Promise<Data> {
-  const [today, subscriptions, pending, queue, history, discounts, plans, methods, reasons, templates, settings, links, rates, prospects, sources, lostReasons, conversations, connected] =
-    await Promise.all([
-      ask<string>(db.rpc("club_today")),
-      ask<Subscription[]>(db.from("subscription_overview").select("*").order("next_due_on")),
-      ask<Payment[]>(db.from("payments").select(ITEMS).eq("status", "pending").order("submitted_at")),
-      ask<{ id: string }[]>(db.from("payment_queue").select("id").eq("reference_repeated", true)),
-      ask<Payment[]>(
-        db.from("payments").select(ITEMS).neq("status", "pending").order("reviewed_at", { ascending: false }).limit(HISTORY_LIMIT),
-      ),
-      ask<Discount[]>(db.from("discounts").select("*").order("starts_on")),
-      ask<Plan[]>(db.from("plans").select("*").order("name")),
-      ask<Method[]>(db.from("payment_methods").select("*").order("name")),
-      ask<Data["reasons"]>(db.from("rejection_reasons").select("*").order("label")),
-      ask<Data["templates"]>(db.from("message_templates").select("key, body, meta_name").order("key")),
-      ask<Settings>(db.from("settings").select("*").single()),
-      ask<AccessLink[]>(db.from("access_links").select("id, representative_id, last_used_at").is("revoked_at", null)),
-      ask<Data["rates"]>(db.from("exchange_rates").select("day, rate, source").order("day", { ascending: false }).order("source", { ascending: false }).limit(400)),
-      ask<Prospect[]>(db.from("prospects").select("*").order("follow_up_on").order("created_at")),
-      ask<Label[]>(db.from("lead_sources").select("*").order("label")),
-      ask<Label[]>(db.from("lost_reasons").select("*").order("label")),
-      ask<Conversation[]>(db.from("conversations").select("*").order("last_message_at", { ascending: false }).limit(300)),
-      whatsappConnected(),
-    ]);
-  return {
-    today, subscriptions, pending, history, discounts, plans, methods, reasons, templates, settings, links, rates, prospects, sources, lostReasons, conversations, connected,
-    repeated: new Set(queue.map((row) => row.id)),
-  };
+  const [data, connected] = await Promise.all([
+    ask<Omit<Data, "connected" | "repeated"> & { repeated: string[] }>(db.rpc("panel")), whatsappConnected(),
+  ]);
+  return { ...data, connected, repeated: new Set(data.repeated) };
 }
 
-/** PostgREST entrega bytea como texto hexadecimal con prefijo \x. */
 export async function loadReceipt(db: Backend, paymentId: string): Promise<Blob | null> {
-  const row = await ask<{ content_type: string; data: string } | null>(
-    db.from("receipts").select("content_type, data").eq("payment_id", paymentId).maybeSingle(),
-  );
-  if (!row) return null;
-  const hex = row.data.slice(2);
-  const bytes = new Uint8Array(hex.length / 2);
-  for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
-  return new Blob([bytes], { type: row.content_type });
+  const row = await ask<{ content_type: string; data: string } | null>(db.rpc("read_receipt", { p_payment_id: paymentId }));
+  return row && new Blob([Uint8Array.from(atob(row.data), (c) => c.charCodeAt(0))], { type: row.content_type });
 }

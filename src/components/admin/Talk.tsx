@@ -14,7 +14,6 @@ import { type Suggestion, whatsappNumber } from "./whatsapp";
 const EVERY = 6_000;
 /** Mensajes seguidos de la misma persona van pegados si pasó poco entre uno y otro. */
 const TOGETHER = 5 * 60_000;
-const FIELDS = "id, inbound, body, status, at, kind, mime, file_name, reaction, kept";
 
 /** Conversación, notas y lo que ha pasado con la persona, en orden. */
 export function Talk({ phone, suggestion }: { phone: string; suggestion: Suggestion | null }) {
@@ -30,11 +29,7 @@ export function Talk({ phone, suggestion }: { phone: string; suggestion: Suggest
   const unread = data.conversations.find((c) => c.phone === key)?.unread ?? 0;
 
   const load = useCallback(async () => {
-    const [messages, notes] = await Promise.all([
-      ask<Message[]>(db.from("messages").select(FIELDS).eq("phone", key).order("at", { ascending: false }).limit(100)),
-      ask<Note[]>(db.from("person_notes").select("id, body, at").eq("phone", key).order("at", { ascending: false }).limit(50)),
-    ]);
-    return { messages, notes };
+    return ask<{ messages: Message[]; notes: Note[] }>(db.rpc("talk", { p_phone: key }));
   }, [db, key]);
 
   useEffect(() => {
@@ -122,7 +117,7 @@ export function Talk({ phone, suggestion }: { phone: string; suggestion: Suggest
       <Composer key={key} phone={key} suggestion={suggestion} onSend={send} onNote={() => setNoting(true)} />
       {noting && (
         <ActionDialog title="Nota" submit="Guardar" done="Nota guardada" onClose={() => setNoting(false)}
-          work={(form) => ask(db.from("person_notes").insert({ phone: key, body: text(form, "body") }))}>
+          work={(form) => ask(db.rpc("add_note", { p_phone: key, p_body: text(form, "body") }))}>
           <Field label="Solo la ves tú">{(a) => <textarea className="ag-field__input" {...a} name="body" required maxLength={1000} />}</Field>
         </ActionDialog>
       )}

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { usePaymentFields } from "@/components/payments/usePaymentFields";
 import { ActionDialog, text } from "./ActionDialog";
 import { useAdmin } from "./AdminApp";
-import { type Subscription, ask } from "./api";
+import { type Subscription, ask, remove, save } from "./api";
 import { daysBetween, fromToday, matches, money, parseAmount, shortDate } from "./format";
 import { Avatar, Badge, BillingBadge, Dialog, Empty, Icon, Input, Notice, Select } from "./ui";
 import { WhatsApp, linkMessage, portalUrl, reminderMessage } from "./whatsapp";
@@ -114,7 +114,7 @@ function Detail({ sub, onBack }: { sub: Subscription; onBack: () => void }) {
               <strong>−{d.kind === "percent" ? `${Number(d.value)} %` : money(d.value, sub.currency)}</strong>
               <span>{d.reason}<small>{d.ends_on === d.starts_on ? `Solo el ${shortDate(d.starts_on)}` : d.ends_on ? `Hasta el ${shortDate(d.ends_on)}` : d.starts_on > sub.next_due_on ? `Desde el ${shortDate(d.starts_on)}` : "Siempre"}</small></span>
               <button className="ag-button ag-button--icon ag-button--plain" disabled={busy} aria-label={`Quitar descuento ${d.reason}`} onClick={() => act(
-                () => ask(db.from("discounts").delete().eq("id", d.id)), "Descuento quitado",
+                () => remove(db, "discounts", d.id), "Descuento quitado",
               )}><Icon name="x" /></button>
             </li>
           ))}
@@ -257,10 +257,10 @@ function EditPeople({ sub, onClose }: { sub: Subscription; onClose: () => void }
   const { db } = useAdmin();
   return (
     <ActionDialog title="Editar datos" submit="Guardar" done="Datos guardados" onClose={onClose}
-      work={async (form) => {
-        await ask(db.from("athletes").update({ full_name: text(form, "athlete") }).eq("id", sub.athlete_id));
-        await ask(db.from("representatives").update({ full_name: text(form, "representative"), phone: text(form, "phone") }).eq("id", sub.representative_id));
-      }}>
+      work={(form) => ask(db.rpc("edit_people", {
+        p_athlete_id: sub.athlete_id, p_athlete_name: text(form, "athlete"),
+        p_representative_id: sub.representative_id, p_representative_name: text(form, "representative"), p_phone: text(form, "phone"),
+      }))}>
       <Input label="Nombre del atleta" name="athlete" required defaultValue={sub.athlete_name} />
       <Input label="Nombre del representante" name="representative" required defaultValue={sub.representative_name} />
       <Input label="WhatsApp" name="phone" type="tel" required defaultValue={sub.phone} hint="El cambio aplica a todos los atletas de este representante." />
@@ -277,9 +277,9 @@ function AddDiscount({ sub, onClose }: { sub: Subscription; onClose: () => void 
       work={(form) => {
         const value = parseAmount(text(form, "value"));
         if (!(value > 0) || (kind === "percent" && value > 100)) throw new Error("Escribe un descuento válido.");
-        return ask(db.from("discounts").insert({
+        return save(db, "discounts", {
           subscription_id: sub.id, kind, value, reason: text(form, "reason"), starts_on: sub.next_due_on, ends_on: once ? sub.next_due_on : null,
-        }));
+        });
       }}>
       <div className="adm-two">
         <Select label="Tipo" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>

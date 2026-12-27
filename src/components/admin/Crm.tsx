@@ -24,10 +24,8 @@ export default function Crm() {
     if (!data.connected) return;
     const timer = setInterval(async () => {
       if (document.visibilityState !== "visible") return;
-      const rows = await ask<{ last_message_at: string }[]>(
-        db.from("conversations").select("last_message_at").order("last_message_at", { ascending: false }).limit(1),
-      ).catch(() => null);
-      if (rows?.[0] && rows[0].last_message_at !== newest) void refresh();
+      const last = await ask<string | null>(db.rpc("last_message")).catch(() => null);
+      if (last && last !== newest) void refresh();
     }, EVERY);
     return () => clearInterval(timer);
   }, [db, data.connected, newest, refresh]);

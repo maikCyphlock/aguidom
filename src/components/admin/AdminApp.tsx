@@ -1,7 +1,7 @@
 "use client";
 
-import { createContext, type FormEvent, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { type Backend, type Data, ask, connect, loadAll } from "./api";
+import { createContext, type FormEvent, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { type Backend, type Data, connect, loadAll } from "./api";
 import { syncBinance } from "@/components/payments/binance";
 import { syncRates } from "@/components/payments/rates";
 import Athletes from "./Athletes";
@@ -29,77 +29,64 @@ export const useAdmin = () => {
   return value;
 };
 
-type Gate = "loading" | "signed-out" | "not-admin" | "ready" | "offline";
+type Gate = "loading" | "signed-out" | "ready" | "offline";
+const session = (method: "GET" | "POST" | "DELETE", key?: string) =>
+  fetch("/api/sesion", { method, ...(key && { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) }) });
 
-export default function AdminApp({ url, publishableKey }: { url: string; publishableKey: string }) {
-  const db = useMemo(() => connect(url, publishableKey), [url, publishableKey]);
+const db = connect("panel");
+
+export default function AdminApp() {
   const [gate, setGate] = useState<Gate>("loading");
 
   const check = useCallback(async () => {
-    const { data, error } = await db.auth.getSession();
-    if (error) return setGate("offline");
-    if (!data.session) return setGate("signed-out");
     try {
-      setGate((await ask<boolean>(db.rpc("is_admin"))) ? "ready" : "not-admin");
+      const response = await session("GET");
+      setGate(!response.ok ? "offline" : (await response.json()).open ? "ready" : "signed-out");
     } catch {
       setGate("offline");
     }
-  }, [db]);
+  }, []);
 
   useEffect(() => { void check(); }, [check]);
 
-  const signOut = async () => { await db.auth.signOut(); setGate("signed-out"); };
+  const signOut = async () => { await session("DELETE").catch(() => {}); void check(); };
 
   if (gate === "loading") return <main className="adm-login"><p className="adm-muted" role="status">Cargando…</p></main>;
-  if (gate === "signed-out") return <Login db={db} onDone={check} />;
+  if (gate === "signed-out") return <Login onDone={() => setGate("ready")} />;
   if (gate === "offline") {
     return (
       <main className="adm-login">
         <h1>No pudimos conectar</h1>
-        <p className="adm-muted">Revisa tu internet. Si sigue igual, la base puede estar en pausa por falta de uso.</p>
+        <p className="adm-muted">Revisa tu internet e intenta de nuevo.</p>
         <button className="ag-button ag-button--primary" onClick={() => { setGate("loading"); void check(); }}>Reintentar</button>
-      </main>
-    );
-  }
-  if (gate === "not-admin") {
-    return (
-      <main className="adm-login">
-        <h1>Esta cuenta no es de administrador</h1>
-        <p className="adm-muted">Pide a un administrador que te dé acceso o entra con otra cuenta.</p>
-        <button className="ag-button" onClick={signOut}>Salir</button>
       </main>
     );
   }
   return <Panel db={db} onSignOut={signOut} />;
 }
 
-function Login({ db, onDone }: { db: Backend; onDone: () => Promise<void> }) {
+function Login({ onDone }: { onDone: () => void }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const key = String(new FormData(event.currentTarget).get("password"));
     setBusy(true);
     setError("");
-    const { error } = await db.auth.signIn.email({
-      email: String(form.get("email")).trim(),
-      password: String(form.get("password")),
-    });
-    if (error) {
-      setError(error.status === 401 ? "El correo o la contraseña no coinciden." : "No pudimos entrar. Intenta de nuevo en un momento.");
-      setBusy(false);
-      return;
-    }
-    await onDone();
+    const status = await session("POST", key).then((r) => r.status, () => 0);
+    if (status === 200) return onDone();
+    setError(status === 401 ? "Esa clave no es. Cópiala completa, con los guiones." : "No pudimos entrar. Intenta de nuevo en un momento.");
+    setBusy(false);
   }
 
   return (
     <main className="adm-login">
       <h1>Panel del club</h1>
       <form className="adm-form" onSubmit={submit}>
-        <Input label="Correo" name="email" type="email" autoComplete="username" required />
-        <Input label="Contraseña" name="password" type="password" autoComplete="current-password" required />
+        {/* Para que el teléfono ofrezca guardar la clave. */}
+        <input type="text" name="username" autoComplete="username" value="Club Aguidom" readOnly hidden />
+        <Input label="Clave" name="password" type="password" autoComplete="current-password" required />
         {error && <div role="alert"><Notice tone="danger">{error}</Notice></div>}
         <button className="ag-button ag-button--primary ag-button--block" disabled={busy}>{busy ? "Entrando…" : "Entrar"}</button>
       </form>

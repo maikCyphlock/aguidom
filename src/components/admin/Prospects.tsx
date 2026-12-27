@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ActionDialog, text } from "./ActionDialog";
 import { useAdmin } from "./AdminApp";
-import { type Prospect, ask } from "./api";
+import { type Prospect, ask, remove, save } from "./api";
 import { PlanFields } from "./Athletes";
 import { fromToday, matches, weekDay } from "./format";
 import { Avatar, Badge, Dialog, Empty, Field, Icon, Input, Select } from "./ui";
@@ -160,7 +160,7 @@ export function ProspectDetail({ p, back, onBack, bare }: { p: Prospect; back: s
       )}
       {dialog === "delete" && (
         <ActionDialog title={`¿Borrar a ${p.full_name}?`} submit="Sí, borrar" danger done="Interesado borrado" onClose={close}
-          work={() => ask(db.from("prospects").delete().eq("id", p.id))}>
+          work={() => remove(db, "prospects", p.id)}>
           <p className="ag-dialog__text">{p.status === "enrolled" ? "El atleta sigue inscrito. Solo se borra de esta lista." : "Si solo dejó de responder, es mejor marcar que no siguió, para saber por qué."}</p>
         </ActionDialog>
       )}
@@ -181,7 +181,7 @@ function Edit({ p, onClose }: { p?: Prospect; onClose: () => void }) {
         const phone = whatsappNumber(row.phone);
         const same = data.prospects.find((o) => o.id !== p?.id && o.status === "open" && whatsappNumber(o.phone) === phone);
         if (same && !p) throw new Error(`Ese WhatsApp ya está en la lista, con ${same.full_name}.`);
-        return ask(p ? db.from("prospects").update(row).eq("id", p.id) : db.from("prospects").insert(row));
+        return save(db, "prospects", row, p?.id);
       }}>
       <Input label="Nombre" name="name" required maxLength={120} autoComplete="off" defaultValue={p?.full_name} />
       <Input label="WhatsApp" name="phone" type="tel" required maxLength={30} autoComplete="off" placeholder="0412 1234567" defaultValue={p?.phone} />

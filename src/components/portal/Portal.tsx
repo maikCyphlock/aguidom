@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { type Backend, type BillingState, type Method, type Payment, ask, connect } from "@/components/admin/api";
+import { useCallback, useEffect, useState } from "react";
+import { type BillingState, type Method, type Payment, ask, connect } from "@/components/admin/api";
 import { daysBetween, money, shortDate } from "@/components/admin/format";
 import { Icon, Notice, PaymentBadge } from "@/components/admin/ui";
 import { isBinance, syncBinance, usdt } from "@/components/payments/binance";
@@ -47,8 +47,9 @@ export const longDate = (iso: string) =>
 
 type State = { kind: "loading" | "no-link" | "bad-link" | "offline" } | { kind: "ready"; data: PortalData };
 
-export default function Portal({ url, publishableKey }: { url: string; publishableKey: string }) {
-  const db = useMemo<Backend | null>(() => (url && publishableKey ? connect(url, publishableKey) : null), [url, publishableKey]);
+const db = connect("portal");
+
+export default function Portal() {
   const [link, setLink] = useState("");
   const [state, setState] = useState<State>({ kind: "loading" });
   const [photo, setPhoto] = useState<File | null>(null);
@@ -59,7 +60,6 @@ export default function Portal({ url, publishableKey }: { url: string; publishab
     setLink(key);
     if (!key) return setState({ kind: "no-link" });
     if (!LINK.test(key)) return setState({ kind: "bad-link" });
-    if (!db) return setState({ kind: "offline" });
     try {
       const data = await ask<PortalData | null>(db.rpc("portal_view", { p_link: key }));
       setState(data ? { kind: "ready", data } : { kind: "bad-link" });
@@ -67,7 +67,7 @@ export default function Portal({ url, publishableKey }: { url: string; publishab
       // Si ya había datos en pantalla, se quedan.
       setState((now) => (now.kind === "ready" ? now : { kind: "offline" }));
     }
-  }, [db]);
+  }, []);
 
   useEffect(() => {
     void load();
@@ -115,7 +115,7 @@ export default function Portal({ url, publishableKey }: { url: string; publishab
   const rejected = data.payments[0]?.status === "rejected" ? data.payments[0] : null;
   // Recién pagado y al día: se esconden los datos para pagar, para que nadie pague dos veces.
   const settled = arrived && payable.every((s) => s.billing_state === "up_to_date");
-  const canPay = payable.length > 0 && data.methods.length > 0 && !settled && db;
+  const canPay = payable.length > 0 && data.methods.length > 0 && !settled;
 
   return (
     <main className="prt">

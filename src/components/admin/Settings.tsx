@@ -4,7 +4,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { rateOn } from "@/components/payments/rates";
 import { ActionDialog, text } from "./ActionDialog";
 import { useAdmin } from "./AdminApp";
-import { type Data, type Label, type Method, type Plan, ask } from "./api";
+import { type Data, type Label, type Method, type Plan, ask, save } from "./api";
 import { money, parseAmount, shortDate } from "./format";
 import { Field, Icon, Input, Notice, Select, Switch } from "./ui";
 
@@ -114,7 +114,7 @@ function Rates({ title }: { title: string }) {
                 <span className="ag-row__sub">{shortDate(r.day)}, {r.source === "manual" ? "escrita por ti" : "BCV"}</span>
               </span>
               {r.source === "manual" && <button className="ag-button ag-button--danger" disabled={busy} aria-label={`Quitar la tasa del ${shortDate(r.day)}`}
-                onClick={() => act(() => ask(db.from("exchange_rates").delete().eq("day", r.day).eq("source", "manual")), "Tasa quitada")}>Quitar</button>}
+                onClick={() => act(() => ask(db.rpc("drop_rate", { p_day: r.day })), "Tasa quitada")}>Quitar</button>}
             </div></li>
           ))}
         </ul>
@@ -124,7 +124,7 @@ function Rates({ title }: { title: string }) {
           work={async (form) => {
             const rate = parseAmount(text(form, "rate"));
             if (!(rate > 0)) throw new Error("Escribe la tasa con números, por ejemplo 954,62.");
-            return ask(db.from("exchange_rates").upsert({ day: text(form, "day"), rate, source: "manual", updated_at: new Date().toISOString() }));
+            return ask(db.rpc("set_rate", { p_day: text(form, "day"), p_rate: rate }));
           }}>
           <Input label="Bolívares por dólar" name="rate" inputMode="decimal" autoComplete="off" required />
           <Input label="Rige desde" name="day" type="date" required defaultValue={data.today} max={data.today} hint="Vale en lugar de la del BCV de ese día. Los pagos ya aprobados no cambian." />
@@ -147,10 +147,10 @@ function Billing({ title }: { title: string }) {
         void act(async () => {
           const tolerance = parseAmount(text(form, "tolerance"));
           if (!(tolerance >= 0 && tolerance <= 100)) throw new Error("La diferencia aceptada va de 0 a 100.");
-          return ask(db.from("settings").update({
+          return save(db, "settings", {
             cutoff_day: fixedDay ? Number(form.get("cutoff")) : null, grace_days: Number(form.get("grace")),
             due_soon_days: Number(form.get("soon")), underpaid_tolerance: tolerance,
-          }).eq("id", true));
+          }, 1);
         }, "Cambios guardados");
       }}>
         <Select label="Día de cobro" value={fixedDay ? "fixed" : "own"} onChange={(e) => setFixedDay(e.target.value === "fixed")}>
@@ -184,7 +184,7 @@ function Plans({ title }: { title: string }) {
             const price = parseAmount(text(form, "price"));
             if (!(price >= 0)) throw new Error("Escribe un precio válido.");
             const row = { name: text(form, "name"), price, currency: text(form, "currency"), interval_months: Number(form.get("months")), active: !plan || form.has("active") };
-            return ask(plan ? db.from("plans").update(row).eq("id", plan.id) : db.from("plans").insert(row));
+            return save(db, "plans", row, plan?.id);
           }}>
           <Input label="Nombre" name="name" required maxLength={80} defaultValue={plan?.name} />
           <div className="adm-two">
@@ -214,7 +214,7 @@ function Methods({ title }: { title: string }) {
         <ActionDialog title={method ? method.name : "Nuevo método"} submit={method ? "Guardar" : "Agregar"} done={method ? "Cambios guardados" : "Método agregado"} onClose={close}
           work={(form) => {
             const row = { name: text(form, "name"), details: text(form, "details"), requires_reference: form.has("reference"), requires_receipt: form.has("receipt"), active: !method || form.has("active") };
-            return ask(method ? db.from("payment_methods").update(row).eq("id", method.id) : db.from("payment_methods").insert(row));
+            return save(db, "payment_methods", row, method?.id);
           }}>
           <Input label="Nombre" name="name" required maxLength={80} defaultValue={method?.name} />
           <Field label="Datos para pagar" hint="Uno por línea, como Banco: nombre del banco. Para Binance, llama Binance al método y pon tu correo o Pay ID.">
@@ -250,7 +250,7 @@ function Labels({ title, table, rows, noun, help }: { title: string; table: stri
         <ActionDialog title={row ? "Editar" : "Agregar"} submit={row ? "Guardar" : "Agregar"} done={row ? "Cambios guardados" : "Agregado"} onClose={close}
           work={(form) => {
             const values = { label: text(form, "label"), active: !row || form.has("active") };
-            return ask(row ? db.from(table).update(values).eq("id", row.id) : db.from(table).insert(values));
+            return save(db, table, values, row?.id);
           }}>
           <Input label={noun} name="label" required maxLength={120} defaultValue={row?.label} />
           {row && <Switch label="Disponible" name="active" defaultChecked={row.active} />}
@@ -268,7 +268,7 @@ function Leads({ title }: { title: string }) {
       <form className="adm-card" onSubmit={(event) => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
-        void act(() => ask(db.from("settings").update({ follow_up_days: Number(form.get("days")), auto_prospects: form.has("auto") }).eq("id", true)), "Cambios guardados");
+        void act(() => save(db, "settings", { follow_up_days: Number(form.get("days")), auto_prospects: form.has("auto") }, 1), "Cambios guardados");
       }}>
         <Input label="Volver a escribir a los" name="days" type="number" inputMode="numeric" min={1} max={60} required defaultValue={data.settings.follow_up_days} hint="Días desde el último mensaje." />
         <Switch label="Agregar solo a quien escriba al WhatsApp del club" name="auto" defaultChecked={data.settings.auto_prospects} />
@@ -325,7 +325,7 @@ function EditMessage({ template, onClose }: { template: Data["templates"][number
   };
   return (
     <ActionDialog title={title} submit="Guardar" done="Mensaje guardado" onClose={onClose}
-      work={(form) => ask(db.from("message_templates").update({ body: body.trim(), ...(data.connected && { meta_name: text(form, "meta") || null }), updated_at: new Date().toISOString() }).eq("key", template.key))}>
+      work={(form) => save(db, "message_templates", { body: body.trim(), ...(data.connected && { meta_name: text(form, "meta") || null }) }, template.key)}>
       <Field label="Mensaje">{(a) => <textarea ref={box} className="ag-field__input" {...a} required maxLength={600} value={body} onChange={(e) => setBody(e.target.value)} />}</Field>
       <div className="adm-tokens" role="group" aria-label="Insertar un dato">
         {tokens.map((t) => <button key={t} type="button" className="ag-button ag-button--tinted" onClick={() => insert(t)}><Icon name="plus" />{t}</button>)}

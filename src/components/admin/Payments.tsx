@@ -202,10 +202,8 @@ function InBinance({ payment: p }: { payment: Payment }) {
   useEffect(() => {
     let live = true;
     (async () => {
-      const sync = await ask<{ synced_at: string | null }>(db.from("binance_sync").select("synced_at").single());
-      if (!sync.synced_at) return;
-      const found = await ask<NonNullable<typeof rows>>(db.from("binance_received").select("id, amount, payer_name, received_on").is("payment_id", null).order("received_at"));
-      if (live) setRows(found.filter((r) => Math.abs(Number(r.amount) - Number(p.paid_amount)) < 0.01 && Math.abs(daysBetween(r.received_on, p.paid_on)) <= 3));
+      const found = await ask<typeof rows>(db.rpc("loose_binance"));
+      if (live && found) setRows(found.filter((r) => Math.abs(Number(r.amount) - Number(p.paid_amount)) < 0.01 && Math.abs(daysBetween(r.received_on, p.paid_on)) <= 3));
     })().catch(() => {});
     return () => { live = false; };
   }, [db, p.paid_amount, p.paid_on]);
