@@ -1,8 +1,8 @@
-# Notas de implementación: pagos con Binance
+# Notas de implementación: portal en Cloudflare y pagos con Binance
 
 Leer antes de retomar este trabajo. El repositorio es público: aquí no van claves, correos ni datos de familias.
 
-Rama `feat/pago-binance`, que sale de `feat/crm-interesados` (lo que está en el entorno de prueba).
+Rama actual: `feat/cloudflare-d1`, que sale de `feat/pago-binance` (Binance sobre AWS, sin desplegar) y esta de `feat/crm-interesados` (lo que está en el entorno de prueba de AWS).
 
 ## Lo acordado con Maikol
 
@@ -20,7 +20,6 @@ Rama `feat/pago-binance`, que sale de `feat/crm-interesados` (lo que está en el
    Opción segura: la clave de Binance es de solo lectura y vive únicamente en esa función, que exige una contraseña y devuelve solo pagos recibidos en USDT o USDC.
 
 3. **El puente quedó publicado, pero sin claves.** Es el proyecto `aguidom-puente-binance` en el Vercel de Maikol. Sin claves responde 503 y no hace nada; las pone Maikol.
-4. **El portal no se desplegó.** Hay una migración nueva y eso se hace desde la computadora de Maikol, con su permiso.
 
 ## Decisiones
 
@@ -33,19 +32,44 @@ Rama `feat/pago-binance`, que sale de `feat/crm-interesados` (lo que está en el
 - No hay tarea programada: se consulta al abrir el portal o el panel y al tocar "Ya pagué", como máximo cada 5 segundos.
 - El método se reconoce porque su nombre en Ajustes contiene "Binance".
 
-## Cambio de rumbo (27-dic-2026)
+## Paso a Cloudflare y D1 (27-dic-2026)
 
-- Maikol dijo que cree que dejará AWS y pasará todo a Cloudflare. Se detuvo la subida a Amplify: no se desplegó nada ni se aplicó la migración de Binance.
-- Cloudflare no ofrece Postgres propio (solo D1, que es SQLite), y las reglas de pago viven en Postgres. Propuesta: web en Cloudflare y base en Neon. Falta que Maikol decida.
-- Por seguridad no se borra nada en AWS hasta que lo nuevo funcione.
-- Binance no tiene ambiente de pruebas para la consulta de pagos recibidos: su red de prueba no incluye las rutas `/sapi`. La prueba será con un pago real pequeño desde otra cuenta.
+Maikol decidió dejar AWS, pasar todo a Cloudflare y usar D1. Se le había recomendado Neon para no reescribir las reglas; eligió D1. En AWS no se borra nada hasta que lo nuevo funcione.
+
+Cómo quedó:
+
+- `d1/migrations/`: tablas y lo que nunca puede ser cierto. `src/server/rules.ts` (pagos), `people.ts` (CRM), `billing.ts` (cálculos), `api.ts` (quién puede pedir qué).
+- D1 no deja leer y escribir en una misma transacción. Cada cambio lee, calcula y guarda todo junto solo si nadie escribió entretanto (`change` en `src/server/d1.ts`, tabla `lock`); si alguien lo hizo, se repite.
+- `worker.ts` atiende las páginas ya hechas y las rutas del portal sin pasar por Next, porque el plan gratis da 10 ms de procesador por visita.
+
+Donde me aparté de como estaba:
+
+1. **El panel se abre con una clave generada, no con correo y contraseña.** Comprobar bien una contraseña elegida por una persona exige un cálculo lento que no cabe en 10 ms. Opción segura: clave larga al azar, en la base solo su huella, sesión de 180 días por navegador. Se crea con `scripts/crear-clave.mjs`. Si se pierde, se crea otra.
+2. **La base nueva empieza vacía.** Lo que hay en AWS es de prueba; los datos de pago se vuelven a escribir en Ajustes.
+3. **Al tocar un enlace de la web, la página se abre completa** en vez de cambiar solo el contenido. Es para no gastar procesador.
+4. `migrations/` y `tests/db/` (Postgres) se quedan en la rama hasta que D1 esté en uso. Ya no se usan.
+5. El puente de Binance sigue en Vercel, São Paulo. No se comprobó si Cloudflare podría consultar a Binance directamente.
+
+Medido en local con 60 atletas y 200 pagos, solo el cálculo de las reglas: portal menos de 1 ms, panel de 2 a 6 ms. Falta medir en Cloudflare de verdad, sobre todo la primera visita después de un rato sin uso. Lo que sigue pasando por Next (artículos del blog, página no encontrada) puede pasarse de 10 ms. Si no cabe, el plan de pago cuesta $5 al mes.
+
+Binance no tiene ambiente de pruebas para los pagos recibidos: su red de prueba no incluye `/sapi`. La prueba será con un pago real pequeño desde otra cuenta.
+
+### Publicar
+
+1. `npx wrangler login` (lo hace Maikol).
+2. `npx wrangler d1 create aguidom` y poner el `database_id` en `wrangler.jsonc`.
+3. `bun run cloudflare:publicar`.
+4. `node scripts/crear-clave.mjs "Maikol" --remote` (Maikol guarda la clave).
+5. Secretos con `npx wrangler secret put NOMBRE`: los de `.env.example`, incluidos correo y WhatsApp.
+6. En Meta, cambiar la dirección del webhook. Hasta entonces los mensajes siguen llegando a AWS.
 
 ## Para retomar
 
-- Código: `migrations/20261227230000_binance.sql` (reglas), `src/app/api/binance` (consulta), `puente-binance/` (función en São Paulo), `Portal.tsx` y `Payments.tsx` (pantallas).
-- Pruebas: `tests/db/run.sh` y `npx vitest run src/components puente-binance`.
+- Reglas y permisos: `npx vitest run` (usa una D1 local). Rutas de la web: `bun test src/lib src/app`.
+- Probar todo en local: `bun run cloudflare`, `npx wrangler d1 migrations apply DB --local`, `node scripts/crear-clave.mjs "Prueba"` y `bun run cloudflare:local`.
+- Binance: `src/app/api/binance` (consulta), `saveBinance` en `rules.ts` (conciliación), `puente-binance/` (función en São Paulo).
 
 ## Pendiente
 
-- Probar con una clave real y un pago real: hasta ahora todo es con datos inventados. El aviso de Binance en el panel solo pasó la revisión de tipos; no se miró en pantalla.
-- La especificación TLA+ (rama `feat/especificacion-tla`) no incluye esta conciliación.
+- Probar con una clave real y un pago real: hasta ahora todo es con datos inventados, incluida la conciliación completa en un Cloudflare local.
+- La especificación TLA+ (rama `feat/especificacion-tla`) no incluye esta conciliación ni el paso a D1.

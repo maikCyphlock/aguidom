@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { type ContactPayload, contactSchema } from "@/lib/contact-schema";
 import {
   EmailConfigError,
@@ -33,7 +32,7 @@ export async function POST(request: Request) {
   });
 
   if (!rateLimit.allowed) {
-    return NextResponse.json(
+    return Response.json(
       {
         ok: false,
         error:
@@ -53,7 +52,7 @@ export async function POST(request: Request) {
   try {
     rawBody = await request.json();
   } catch {
-    return NextResponse.json(
+    return Response.json(
       { ok: false, error: "Solicitud inválida." },
       { status: 400 },
     );
@@ -62,7 +61,7 @@ export async function POST(request: Request) {
   const parsed = contactSchema.safeParse(rawBody);
   if (!parsed.success) {
     const fieldErrors = parsed.error.flatten().fieldErrors;
-    return NextResponse.json(
+    return Response.json(
       {
         ok: false,
         error: "Por favor revisa los campos del formulario.",
@@ -74,7 +73,7 @@ export async function POST(request: Request) {
 
   // Honeypot anti-spam: responder éxito sin enviar correo si fue rellenado.
   if (parsed.data.website && parsed.data.website.trim().length > 0) {
-    return NextResponse.json({
+    return Response.json({
       ok: true,
       message: "Mensaje enviado correctamente.",
     });
@@ -87,7 +86,7 @@ export async function POST(request: Request) {
     );
 
     if (!verification.ok) {
-      return NextResponse.json(
+      return Response.json(
         {
           ok: false,
           error:
@@ -113,14 +112,14 @@ export async function POST(request: Request) {
       );
     }
 
-    return NextResponse.json({
+    return Response.json({
       ok: true,
       message: "Mensaje enviado correctamente. Te responderemos pronto.",
     });
   } catch (error) {
     if (error instanceof EmailConfigError) {
       console.error("[api/contact] SMTP no configurado:", error.message);
-      return NextResponse.json(
+      return Response.json(
         {
           ok: false,
           error:
@@ -131,7 +130,7 @@ export async function POST(request: Request) {
     }
 
     console.error("[api/contact] Error enviando correo:", error);
-    return NextResponse.json(
+    return Response.json(
       {
         ok: false,
         error:
