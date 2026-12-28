@@ -6,5 +6,7 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "d1_databases": [{ "binding": "DB", "database_name": "aguidom", "database_id": "45cf16ff-d373-485f-8339-b3d9ba573683", "migrations_dir": "d1/migrations" }],
+  // La clave del puente no va aquí: es el secreto BINANCE_PUENTE_CLAVE.
+  "vars": { "BINANCE_PUENTE_URL": "https://aguidom-puente-binance-maikcyphlocks-projects.vercel.app/api/recibidos" },
   "observability": { "enabled": true }
 }
