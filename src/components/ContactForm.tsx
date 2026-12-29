@@ -10,7 +10,6 @@ import {
   Phone,
   Send,
 } from "lucide-react";
-import { SectionHeader } from "@/components/SectionHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -236,24 +235,22 @@ export function ContactForm() {
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-16">
           {/* Información directa */}
           <div className="lg:col-span-5">
-            <SectionHeader
-              lane="05"
-              eyebrow="Contacto"
-              title={
-                <>
-                  Escríbenos <span className="text-orange-400">hoy</span>
-                </>
-              }
-              lead="¿Quieres inscribirte, agendar una práctica de prueba o hacer una consulta? Envíanos un correo directo."
-            />
+            <div>
+              <h2 className="font-archivo text-4xl font-[750] leading-[1.02] tracking-[-0.035em] text-white [font-stretch:118%] md:text-5xl">
+                Escríbenos
+              </h2>
+              <p className="mt-6 max-w-2xl text-sm font-medium leading-relaxed text-zinc-400 md:text-base">
+                ¿Quieres inscribirte, agendar una práctica de prueba o hacer una consulta? Envíanos un correo directo.
+              </p>
+            </div>
 
             <div className="mt-10 space-y-5 border-t border-white/10 pt-8 text-sm text-zinc-400">
               <a
                 href={`mailto:${EMAIL}`}
-                className="flex items-center gap-3 transition-colors hover:text-orange-400"
+                className="flex items-center gap-3 transition-colors hover:text-lima"
               >
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/10 bg-zinc-900">
-                  <Mail className="h-4 w-4 text-orange-400" />
+                  <Mail className="h-4 w-4 text-lima" />
                 </span>
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-zinc-500">
@@ -267,10 +264,10 @@ export function ContactForm() {
                 href={WHATSAPP_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center gap-3 transition-colors hover:text-orange-400"
+                className="flex items-center gap-3 transition-colors hover:text-lima"
               >
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/10 bg-zinc-900">
-                  <Phone className="h-4 w-4 text-orange-400" />
+                  <Phone className="h-4 w-4 text-lima" />
                 </span>
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-zinc-500">
@@ -282,7 +279,7 @@ export function ContactForm() {
 
               <div className="flex items-start gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/10 bg-zinc-900">
-                  <MapPin className="h-4 w-4 text-orange-400" />
+                  <MapPin className="h-4 w-4 text-lima" />
                 </span>
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-zinc-500">
@@ -297,7 +294,7 @@ export function ContactForm() {
           {/* Formulario */}
           <div className="lg:col-span-7">
             <div className="overflow-hidden rounded-2xl border border-white/10 bg-zinc-950">
-              <div className="h-1 bg-orange-500" />
+              <div className="h-1 bg-lima" />
               <form onSubmit={handleSubmit} noValidate className="space-y-6 p-6 sm:p-8 md:p-10">
                 {/* Honeypot anti-spam oculto */}
                 <div className="hidden" aria-hidden="true">
@@ -329,7 +326,7 @@ export function ContactForm() {
                       placeholder="Tu nombre o el del representante"
                       value={values.name}
                       onChange={(e) => updateField("name", e.target.value)}
-                      className="h-11 border-white/10 bg-zinc-900/80 text-white placeholder:text-zinc-600 focus-visible:ring-orange-500"
+                      className="h-11 border-white/10 bg-zinc-900/80 text-white placeholder:text-zinc-600 focus-visible:ring-lima"
                     />
                     {fieldErrors.name?.[0] && (
                       <p className="text-xs text-red-400">{fieldErrors.name[0]}</p>
@@ -351,7 +348,7 @@ export function ContactForm() {
                       placeholder="tu@correo.com"
                       value={values.email}
                       onChange={(e) => updateField("email", e.target.value)}
-                      className="h-11 border-white/10 bg-zinc-900/80 text-white placeholder:text-zinc-600 focus-visible:ring-orange-500"
+                      className="h-11 border-white/10 bg-zinc-900/80 text-white placeholder:text-zinc-600 focus-visible:ring-lima"
                     />
                     {fieldErrors.email?.[0] && (
                       <p className="text-xs text-red-400">{fieldErrors.email[0]}</p>
@@ -374,7 +371,7 @@ export function ContactForm() {
                       placeholder="+58 412 000 0000"
                       value={values.phone}
                       onChange={(e) => updateField("phone", e.target.value)}
-                      className="h-11 border-white/10 bg-zinc-900/80 text-white placeholder:text-zinc-600 focus-visible:ring-orange-500"
+                      className="h-11 border-white/10 bg-zinc-900/80 text-white placeholder:text-zinc-600 focus-visible:ring-lima"
                     />
                     {fieldErrors.phone?.[0] && (
                       <p className="text-xs text-red-400">{fieldErrors.phone[0]}</p>
@@ -395,7 +392,7 @@ export function ContactForm() {
                       onChange={(e) =>
                         updateField("subject", e.target.value as ContactSubject)
                       }
-                      className="flex h-11 w-full rounded-md border border-white/10 bg-zinc-900/80 px-3 py-1 text-sm text-white shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-orange-500"
+                      className="flex h-11 w-full rounded-md border border-white/10 bg-zinc-900/80 px-3 py-1 text-sm text-white shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lima"
                     >
                       {CONTACT_SUBJECTS.map((item) => (
                         <option key={item.value} value={item.value} className="bg-zinc-950">
@@ -424,7 +421,7 @@ export function ContactForm() {
                     placeholder="Cuéntanos la edad del atleta, experiencia previa o en qué podemos ayudarte..."
                     value={values.message}
                     onChange={(e) => updateField("message", e.target.value)}
-                    className="min-h-[120px] border-white/10 bg-zinc-900/80 text-white placeholder:text-zinc-600 focus-visible:ring-orange-500"
+                    className="min-h-[120px] border-white/10 bg-zinc-900/80 text-white placeholder:text-zinc-600 focus-visible:ring-lima"
                   />
                   {fieldErrors.message?.[0] && (
                     <p className="text-xs text-red-400">{fieldErrors.message[0]}</p>
@@ -460,7 +457,7 @@ export function ContactForm() {
                 <Button
                   type="submit"
                   disabled={status === "submitting"}
-                  className="h-12 w-full rounded-full bg-orange-500 text-xs font-bold uppercase tracking-[0.2em] text-white transition-colors hover:bg-orange-400 disabled:opacity-60"
+                  className="h-12 w-full rounded-full bg-lima text-xs font-bold uppercase tracking-[0.2em] text-tinta transition-colors hover:bg-lima/90 disabled:opacity-60"
                 >
                   {status === "submitting" ? (
                     <>

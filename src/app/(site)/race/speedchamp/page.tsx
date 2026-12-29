@@ -9,7 +9,7 @@ import { CheckCircle, Download, Send } from "lucide-react"
 
 export default function Component() {
   const [paso, setPaso] = useState(1)
-  const numeroTelefono ="+584269599721"
+  const numeroTelefono ="584225259367"
 
   const pasosTotales = 3
   const urlPlantillaExcel = "/inscripcion-aguidom.xlsx" // Reemplaza con la URL real de tu plantilla
@@ -77,7 +77,7 @@ export default function Component() {
                   id="telefono"
                   type="tel"
                   className="disabled:border-green-300 disabled:bg-green-600"
-                  placeholder="04269599721"
+                  placeholder="04121234567"
                   value={numeroTelefono}
                 
                

@@ -77,3 +77,10 @@ Publicado como prueba el 27-dic-2026 en https://aguidom.azdev.workers.dev, sin s
 
 - Probar con una clave real y un pago real: hasta ahora todo es con datos inventados, incluida la conciliación completa en un Cloudflare local.
 - La especificación TLA+ (rama `feat/especificacion-tla`) no incluye esta conciliación ni el paso a D1.
+
+# Decorativos animados en la portada (rama feat/decorativos, 29 dic 2026)
+- Pedido: elementos decorativos animados, componetizables, "que se integren muy bien".
+- src/components/decorativos: 8 componentes. En la portada solo 4 (CurvaPista, Destellos, CintaMeta, Velocidad), para no recargarla.
+- Curvas y rayas de velocidad se ocultan en teléfono.
+- El portal de pagos no se tocó: vive en otra rama (allí encaja Confeti al verificar un pago).
+- No está en master: aguidom.com no cambió.

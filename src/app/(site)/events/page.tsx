@@ -10,10 +10,17 @@ export const metadata: Metadata = {
   description: "Conoce los eventos del Club Aguidom: SpeedChamp, taller de atletismo para adultos y plan vacacional de niños.",
 };
 
-const events = [
-  { name: "SpeedChamp 3 · 24 de octubre en Acarigua", status: "Próximamente" as const, image: "/events/speedchamp.webp", href: "https://speedchamp.aguidom.me" },
-  { name: "Taller de atletismo para adultos", status: "Hecho" as const, image: "/events/taller-atletismo.png", href: "/events/taller-atletismo" },
-  { name: "Plan vacacional de niños", status: "Hecho" as const, image: "/events/plan-vacional.png", href: null },
+type EventItem = {
+  name: string;
+  status: "Próximamente" | "Hecho";
+  image: string;
+  href: string | null;
+};
+
+const events: EventItem[] = [
+  { name: "SpeedChamp 3 · 24 de octubre en Acarigua", status: "Hecho", image: "/events/speedchamp.webp", href: "https://speedchamp.aguidom.me" },
+  { name: "Taller de atletismo para adultos", status: "Hecho", image: "/events/taller-atletismo.png", href: "/events/taller-atletismo" },
+  { name: "Plan vacacional de niños", status: "Hecho", image: "/events/plan-vacional.png", href: null },
 ];
 
 export default function EventsPage() {
@@ -53,7 +60,7 @@ export default function EventsPage() {
 const eventCardClass =
   "group overflow-hidden rounded-2xl border border-white/10 bg-zinc-950 transition-colors hover:border-orange-500/30";
 
-function EventCardBody({ event }: { event: (typeof events)[number] }) {
+function EventCardBody({ event }: { event: EventItem }) {
   return (
     <>
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-white/5">

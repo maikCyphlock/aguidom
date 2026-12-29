@@ -3,11 +3,9 @@
  * Todo lo que la landing afirma sale de aquí.
  */
 
-// ⚠️ Revisar: el footer tenía "+54 4269599721" (código de Argentina).
-// 0426 es un prefijo móvil venezolano, así que el país correcto es +58.
-export const PHONE = "+58 426 959 9721";
+export const PHONE = "+58 422 525 9367";
 export const WHATSAPP_URL =
-  "https://wa.me/584269599721?text=" +
+  "https://wa.me/584225259367?text=" +
   encodeURIComponent("Hola, quiero información para inscribirme en el Club Aguidom.");
 
 export const EMAIL = "team@aguidom.com";
@@ -50,3 +48,20 @@ export const TRAINING_DAYS = [
   { label: "S", name: "Sábado", active: false },
   { label: "D", name: "Domingo", active: false },
 ];
+
+// Fechas sin práctica (feriados, vacaciones, lluvia), en formato "AAAA-MM-DD".
+// La portada las salta al anunciar la próxima práctica.
+export const SUSPENDED_DATES: string[] = [];
+
+// Vacaciones sin día de regreso confirmado: la portada dice "Volvemos a la pista
+// en enero" y no anuncia ninguna práctica. Con la fecha exacta, pon null aquí y
+// los días sin práctica en SUSPENDED_DATES.
+export const VACATION_RETURN: string | null = "en enero";
+
+export const PRACTICE_SCHEDULE = {
+  days: TRAINING_DAYS,
+  times: SESSIONS.map((session) => session.time),
+  suspended: SUSPENDED_DATES,
+};
+
+export const MONTHLY_FEE = "$15";
