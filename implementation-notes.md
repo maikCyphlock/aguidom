@@ -84,3 +84,34 @@ Publicado como prueba el 27-dic-2026 en https://aguidom.azdev.workers.dev, sin s
 - Curvas y rayas de velocidad se ocultan en teléfono.
 - El portal de pagos no se tocó: vive en otra rama (allí encaja Confeti al verificar un pago).
 - No está en master: aguidom.com no cambió.
+
+# Copa Trueno (rama feat/copa-trueno, 29 dic 2026)
+
+Leer antes de retomar. Pedido de Maikol: "esto no es un mvp, necesito algo super top, sin limitarse, vamos a lo grande".
+La rama sale de `feat/cloudflare-d1` e incluye `feat/decorativos` (y con ella la portada de master).
+
+Qué hay: `/copa` (portada, fechas, categorías, puntos, clubes, patrocinio y formulario), `/copa/ranking`,
+`/copa/atleta#id` (ficha y diploma para imprimir), `/copa/en-vivo` (pantalla para el estadio), pestaña "Copa" del panel
+y la migración `d1/migrations/0002_copa.sql`. Puntos y récords: `src/components/copa/score.ts`.
+
+## Donde me aparté de lo acordado, o decidí sin preguntar
+
+1. **La propuesta decía ranking en una hoja de cálculo; ahora es software.** Lo pidió Maikol al pasar a "lo grande".
+2. **Privacidad de menores (opción segura):** sin permiso marcado, el nombre no sale del servidor ("Atleta reservado"),
+   no tiene ficha ni récord. Nunca se publica el año de nacimiento. No hay fotos. Las páginas de la copa no cargan
+   anuncios ni scripts de terceros. Al agregar atletas el permiso viene desmarcado.
+3. **Sin montos ni fechas inventados:** la web dice "por anunciar" y no muestra precios.
+4. **Inventado por Claude, se cambia en el panel:** categorías (Chispas, Relámpagos, Centellas, Rayos, Truenos,
+   Tormenta), pruebas (50 m, salto largo, pelota), puntos (10,8,6,5,4,3,2; 1 por participar; +1 por mejorar).
+5. **Amarillo de rayo (#ffd60a)** como color propio de la copa, junto al lima del club.
+6. **Sin base de datos** (vista previa de Vercel) o con `?demo`, la web muestra datos inventados y lo dice.
+7. **No publicado en Cloudflare ni en aguidom.com.**
+
+## Probado
+
+68 pruebas (`npx vitest run`), compilación de Cloudflare y recorrido en local con datos inventados, en teléfono y computadora.
+No probado: Cloudflare real (10 ms de CPU con muchos atletas), la impresión del diploma y la pantalla en una TV.
+
+## Para publicar la prueba
+
+Desde la computadora de Maikol: `bun run cloudflare:publicar` (aplica la migración 0002 y publica).

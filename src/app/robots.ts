@@ -5,7 +5,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: "/admin",
+      disallow: ["/admin", "/copa/atleta"],
     },
     sitemap: "https://aguidom.me/sitemap.xml",
   };

@@ -1,4 +1,5 @@
 import { isDay, today } from "./billing";
+import * as copa from "./copa";
 import { type Database, type Row, RuleError, type Tx, change, errorCode } from "./d1";
 import * as people from "./people";
 import * as rules from "./rules";
@@ -9,7 +10,7 @@ import * as rules from "./rules";
 type Args = Record<string, unknown>;
 type Call = (tx: Tx, a: Args, admin: string) => Promise<unknown>;
 
-const FLAGS = new Set(["active", "requires_reference", "requires_receipt", "auto_prospects", "inbound", "kept"]);
+const FLAGS = new Set(["active", "requires_reference", "requires_receipt", "auto_prospects", "inbound", "kept", "consent", "handled"]);
 /** SQLite guarda sí y no como 1 y 0. */
 const plain = (rows: Row[]) => rows.map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, FLAGS.has(k) ? Boolean(v) : v])));
 const read = async (tx: Tx, sql: string, ...values: unknown[]) => plain(await tx.all(sql, ...values));
@@ -26,8 +27,16 @@ const EDITABLE: Record<string, { columns: string[]; add?: true; remove?: true; k
   message_templates: { columns: ["body", "meta_name"], key: "key" },
   discounts: { columns: ["subscription_id", "kind", "value", "reason", "starts_on", "ends_on"], add: true, remove: true },
   prospects: { columns: ["full_name", "phone", "athlete_name", "source_id", "notes"], add: true, remove: true },
+  copa_config: { columns: ["name", "year", "points", "participation_points", "improvement_points"] },
+  copa_rounds: { columns: ["name", "day", "venue", "position"], add: true, remove: true },
+  copa_categories: { columns: ["name", "min_age", "max_age"], add: true, remove: true },
+  copa_events: { columns: ["name", "kind", "position", "active"], add: true },
+  copa_clubs: { columns: ["name", "color", "active"], add: true, remove: true },
+  copa_athletes: { columns: ["club_id", "full_name", "birth_year", "sex", "consent"], remove: true },
+  copa_sponsors: { columns: ["name", "tier", "active"], add: true, remove: true },
+  copa_requests: { columns: ["handled"], remove: true },
 };
-const DATES = ["starts_on", "ends_on"];
+const DATES = ["starts_on", "ends_on", "day"];
 const denied = (): never => { throw new RuleError("No autorizado", "42501"); };
 
 /** Crea o edita una fila. Las tablas y columnas salen de EDITABLE, nunca de lo que llega. */
@@ -87,9 +96,14 @@ async function panel(tx: Tx) {
 const ADMIN: Record<string, Call> = {
   panel,
   save,
+  copa_admin: copa.adminView,
+  copa_add_athletes: copa.addAthletes,
+  copa_set_results: copa.setResults,
   remove: async (tx, a) => {
     const table = String(a.p_table);
     if (!Object.hasOwn(EDITABLE, table) || !EDITABLE[table].remove) denied();
+    const used = { copa_clubs: "select 1 from copa_athletes where club_id = ?", copa_rounds: "select 1 from copa_results where round_id = ?" }[table];
+    if (used && await tx.first(`${used} limit 1`, a.p_id)) throw new RuleError(table === "copa_clubs" ? "Ese club tiene atletas. Desactívalo en vez de quitarlo." : "Esa fecha ya tiene marcas.");
     tx.write(`delete from ${table} where id = ?`, a.p_id);
   },
   edit_people: async (tx, a) => {
@@ -140,6 +154,8 @@ const PORTAL: Record<string, Call> = {
 
 /** Lo que solo hace el servidor. Ninguna ruta lo expone por su nombre. */
 const SERVER: Record<string, Call> = {
+  copa_public: copa.publicView,
+  copa_request: copa.request,
   save_rates: (tx, a) => rules.saveRates(tx, a.p_rates as Parameters<typeof rules.saveRates>[1]),
   claim_binance_sync: rules.claimBinanceSync,
   save_binance: (tx, a) => rules.saveBinance(tx, a.p_received as Parameters<typeof rules.saveBinance>[1]),

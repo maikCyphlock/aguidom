@@ -7,6 +7,7 @@ import { runWithCloudflareRequestContext } from "./.open-next/cloudflare/init.js
 import { pages } from "./.open-next/paginas.js";
 import * as binance from "./src/app/api/binance/route";
 import * as contact from "./src/app/api/contact/route";
+import * as copa from "./src/app/api/copa/route";
 import * as panel from "./src/app/api/panel/route";
 import * as portal from "./src/app/api/portal/route";
 import * as sesion from "./src/app/api/sesion/route";
@@ -19,7 +20,7 @@ type Env = { ASSETS: { fetch: (request: Request) => Promise<Response> } };
 type Handler = (request: Request) => Response | Promise<Response>;
 
 const ROUTES: Record<string, Record<string, unknown>> = {
-  "/api/panel": panel, "/api/portal": portal, "/api/sesion": sesion, "/api/tasa": tasa, "/api/binance": binance, "/api/contact": contact,
+  "/api/panel": panel, "/api/portal": portal, "/api/sesion": sesion, "/api/tasa": tasa, "/api/binance": binance, "/api/contact": contact, "/api/copa": copa,
   "/api/whatsapp": whatsapp, "/api/whatsapp/enviar": enviar, "/api/whatsapp/archivo": archivo,
 };
 const READY = new Set<string>(pages);

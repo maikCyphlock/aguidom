@@ -8,6 +8,7 @@
         "@fontsource-variable/archivo": "^5.3.1",
         "@fontsource-variable/league-spartan": "5.1.0",
         "@fontsource-variable/onest": "5.0.2",
+        "@fontsource/anton": "^6.0.1",
         "@fontsource/ibm-plex-serif": "5.0.8",
         "@opennextjs/cloudflare": "^1.21.2",
         "@radix-ui/react-avatar": "1.1.1",
@@ -387,6 +388,8 @@
     "@fontsource-variable/league-spartan": ["@fontsource-variable/league-spartan@5.1.0", "", {}, "sha512-B1t7jv4OokHjOSon7fKDCUv3Z07exYSau4wgq52C9XVcCRMGtDLgpuS2IWcNC23Z10V462Pf0EGH5DRKnCwbHA=="],
 
     "@fontsource-variable/onest": ["@fontsource-variable/onest@5.0.2", "", {}, "sha512-XsH6q+/OyO0Oba4OB/NkiQu3ON93U2Kx+1YxKpNZMuS+a+WvxipwhO8Und2CC0mLI33xOZzTWUk4wtnsUJzjCQ=="],
+
+    "@fontsource/anton": ["@fontsource/anton@6.0.1", "", {}, "sha512-Q4ARCWar+8SAZU9pR9jDArUT/jvcDAvuZdZc9BcHxGLscmwXAFpMdpivMuQ9eA/sFTdXKPLs6mbZA3HGMhDrcA=="],
 
     "@fontsource/ibm-plex-serif": ["@fontsource/ibm-plex-serif@5.0.8", "", {}, "sha512-KUp1E9Wzf2Umhr2SbpcF9HwgFJmuxvKAARmpl7GDDkIG30R1PMFJWxfSfQ7oX/oVBtomGq5RUTaMMUeE0ngEgw=="],
 
