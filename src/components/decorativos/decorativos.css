@@ -1,0 +1,17 @@
+:where(.agd){display:block;pointer-events:none;overflow:hidden}
+.agd *{transform-box:view-box}
+.agd-flujo{animation:agd-flujo linear infinite}
+@keyframes agd-flujo{to{transform:translateX(var(--paso))}}
+.agd-mece{animation:agd-mece ease-in-out infinite alternate;transform-box:fill-box!important;transform-origin:50% 0}
+@keyframes agd-mece{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
+.agd-cae{animation:agd-cae linear infinite}
+@keyframes agd-cae{0%{transform:translateY(-20px);opacity:0}10%,80%{opacity:1}100%{transform:translateY(220px);opacity:0}}
+.agd-gira{animation:agd-gira linear infinite;transform-box:fill-box!important;transform-origin:center}
+@keyframes agd-gira{to{transform:rotate(360deg)}}
+.agd-brilla{animation:agd-brilla ease-in-out infinite;transform-box:fill-box!important;transform-origin:center}
+@keyframes agd-brilla{0%,100%{transform:scale(.2) rotate(-30deg);opacity:0}50%{transform:scale(1) rotate(0);opacity:1}}
+.agd-raya{animation:agd-raya cubic-bezier(.4,0,.6,1) infinite}
+@keyframes agd-raya{0%{transform:translateX(110px);opacity:0}30%,70%{opacity:1}100%{transform:translateX(-110px);opacity:0}}
+.agd-orbita{animation:agd-orbita linear infinite}
+@keyframes agd-orbita{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){.agd *{animation:none!important}}

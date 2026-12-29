@@ -8,6 +8,7 @@ import {
   WHATSAPP_URL,
 } from "@/consts/club";
 import { formatTime, getNextPractice } from "@/lib/next-practice";
+import { CintaMeta, CurvaPista, Destellos, Velocidad } from "@/components/decorativos/Decoraciones";
 import { Animation } from "./Animation";
 import { NextPracticeTitle, SeeYouTitle } from "./NextPractice";
 
@@ -127,7 +128,17 @@ export function Landing() {
 
   return (
     <div className="overflow-hidden bg-[#050604] font-archivo text-lg leading-normal text-[#f4f6ef]">
-      <section id="inicio" className="flex flex-col items-center">
+      <section id="inicio" className="relative flex flex-col items-center">
+        <CurvaPista
+          esquina="arriba-izquierda"
+          velocidad={0.5}
+          className="absolute left-0 top-0 hidden opacity-40 lg:block"
+        />
+        <CurvaPista
+          esquina="arriba-derecha"
+          velocidad={0.5}
+          className="absolute right-0 top-0 hidden opacity-40 lg:block"
+        />
         <div className="relative z-10 flex flex-col items-center gap-5 px-5 pt-10 text-center md:pt-16">
           <h1 className={`${display} max-w-[13em] text-[clamp(2.375rem,6.2vw,5.75rem)]`}>
             <NextPracticeTitle initial={initial} />
@@ -170,7 +181,8 @@ export function Landing() {
               className="min-h-0 w-full flex-1 object-cover object-[50%_34%]"
             />
             {medalists && (
-              <p className="flex items-center gap-4 px-7 py-5">
+              <p className="relative flex items-center gap-4 px-7 py-5">
+                <Destellos velocidad={0.7} className="absolute right-3 top-0" />
                 <strong className="text-5xl font-extrabold leading-none tracking-[-0.05em] [font-stretch:120%]">
                   {medalists.value}
                   {medalists.suffix}
@@ -182,7 +194,15 @@ export function Landing() {
         </div>
       </section>
 
-      <div className="mx-auto max-w-[1320px] px-4 pt-20 md:px-10 md:pt-36">
+      <CintaMeta
+        texto="NIÑOS · JÓVENES · ADULTOS"
+        fondo="#9ecc30"
+        color="#12160d"
+        velocidad={0.7}
+        className="mt-20 md:mt-32"
+      />
+
+      <div className="mx-auto max-w-[1320px] px-4 pt-20 md:px-10 md:pt-32">
         <Animation />
       </div>
 
@@ -215,7 +235,11 @@ export function Landing() {
         <h2 className={`${display} px-5 text-[clamp(2.375rem,6vw,5.5rem)]`}>
           <SeeYouTitle initial={initial} />
         </h2>
-        <WhatsAppButton />
+        <div className="relative">
+          <Velocidad className="absolute right-full top-1/2 mr-2 -translate-y-1/2 max-md:hidden" />
+          <WhatsAppButton />
+          <Velocidad className="absolute left-full top-1/2 ml-2 -translate-y-1/2 -scale-x-100 max-md:hidden" />
+        </div>
         <img
           src="/landing/salida.webp"
           alt="Atleta del Club Aguidom agachada en la línea de salida, con la cabeza baja"
