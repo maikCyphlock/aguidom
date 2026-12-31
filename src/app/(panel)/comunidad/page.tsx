@@ -1,4 +1,6 @@
+import "@fontsource/anton/400.css";
 import "../pagos/portal.css";
+import "./comunidad.css";
 import type { Metadata } from "next";
 import Community from "@/components/portal/Community";
 

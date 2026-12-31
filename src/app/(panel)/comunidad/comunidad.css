@@ -1,0 +1,35 @@
+/* La marca del club: tinta, lima, crema y Anton. Botones grandes. */
+.com { --tinta-c: #12160d; --lima-c: #9ecc30; min-block-size: 100dvh; max-inline-size: 30rem; margin-inline: auto; font-size: 1.125rem; }
+.com h1, .com h2, .com h3, .com__date strong { font-family: Anton, sans-serif; font-weight: 400; text-transform: uppercase; line-height: 1.08; letter-spacing: .01em; margin: 0; }
+.com em { font-style: normal; color: var(--lima-c); }
+.com p { margin: 0; white-space: pre-line; }
+
+/* Los carriles de la pista, detrás del saludo. */
+.com__hero { position: relative; overflow: hidden; display: grid; gap: .25rem; padding: 1.25rem 1.25rem 3.5rem; border-radius: 0 0 2rem 2rem; color: #f7fbf0;
+  background: repeating-radial-gradient(circle at 108% 118%, transparent 0 2.4rem, rgb(158 204 48 / .2) 2.4rem calc(2.4rem + 2px)), var(--tinta-c); }
+.com__logo { margin-block-end: 1.5rem; }
+.com__runner { position: absolute; inset-block-start: .75rem; inset-inline-end: .75rem; }
+.com__hero p { opacity: .8; }
+.com__hero h1 { font-size: clamp(2.75rem, 14vw, 3.75rem); }
+
+.com__body { position: relative; display: grid; gap: 1rem; margin-block-start: -2rem; padding: 0 1rem 2.5rem; }
+.com__event, .com__news, .com__empty { display: grid; gap: 1rem; padding: 1.125rem; border-radius: 1.5rem; background: #fff; box-shadow: 0 10px 30px -18px rgb(18 22 13 / .45); }
+.com__head { display: flex; align-items: center; gap: 1rem; }
+.com__head h2 { font-size: 1.75rem; overflow-wrap: anywhere; }
+.com__date { flex: none; display: grid; justify-items: center; min-inline-size: 4.75rem; padding: .5rem; border-radius: 1rem; background: var(--lima-c); color: var(--tinta-c); text-transform: uppercase; font-size: .8125rem; font-weight: 700; }
+.com__date strong { font-size: 2.25rem; }
+
+.com__answer { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.com__answer button { display: flex; align-items: center; justify-content: center; gap: .375rem; min-block-size: 3.75rem; border: 2px solid #dfe5d3; border-radius: 1rem; background: #fff; color: var(--tinta-c); font: 700 1.0625rem var(--font); cursor: pointer; }
+.com__answer button[aria-pressed="true"] { border-color: var(--tinta-c); background: var(--tinta-c); color: #fff; }
+.com__answer button[data-going="true"][aria-pressed="true"] { border-color: var(--lima-c); background: var(--lima-c); color: var(--tinta-c); }
+
+.com__title { margin-block-start: .75rem !important; font-size: 1.625rem; }
+.com__title em { color: #5c8214; }
+.com__news { gap: .375rem; border-inline-start: 6px solid var(--lima-c); }
+.com__news h3 { font-size: 1.25rem; }
+
+.com__links { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin-block-start: .5rem; }
+.com__links a { display: grid; justify-items: center; gap: .375rem; padding: 1rem .5rem; border-radius: 1.25rem; background: var(--tinta-c); color: #f7fbf0; font-weight: 700; text-align: center; text-decoration: none; }
+.com__links .ag-icon { color: var(--lima-c); inline-size: 1.75rem; block-size: 1.75rem; }
+.com :is(a, button):focus-visible { outline: 3px solid #5c8214; outline-offset: 2px; }

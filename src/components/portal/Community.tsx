@@ -13,8 +13,8 @@ const LINK = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const SAVED = "aguidom-familia";
 const db = connect("portal");
 
-const dayName = (iso: string) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString("es-VE", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+const part = (iso: string, options: Intl.DateTimeFormatOptions) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("es-VE", { ...options, timeZone: "UTC" }).replace(".", "");
 const stored = () => { try { return localStorage.getItem(SAVED) ?? ""; } catch { return ""; } };
 
 export default function Community() {
@@ -79,30 +79,51 @@ export default function Community() {
     );
   }
 
+  const activities = state.posts.filter((p) => p.day);
+  const news = state.posts.filter((p) => !p.day);
   return (
-    <main className="prt">
-      <h1>Hola, {state.name.trim().split(/\s+/)[0]}</h1>
-      {failed && <div role="alert"><Notice tone="danger">{failed}</Notice></div>}
-      {state.posts.length === 0 && <p className="adm-muted">Por ahora no hay avisos.</p>}
-      {state.posts.map((post) => (
-        <article key={post.id} className="adm-card">
-          {post.day && <span className="adm-muted">{dayName(post.day)}</span>}
-          <h2>{post.title}</h2>
-          {post.body && <p style={{ whiteSpace: "pre-line" }}>{post.body}</p>}
-          {post.day && (
-            <div className="prt__step" role="group" aria-label={`¿Van a ${post.title}?`}>
+    <main className="com">
+      <header className="com__hero">
+        <img className="com__logo" src="/logo-para-fondo-oscuro.svg" alt="Club Aguidom" width={48} height={48} />
+        <img className="com__runner" src="/comunidad/corredor.svg" alt="" width={132} height={132} />
+        <p>Hola, {state.name.trim().split(/\s+/)[0]}</p>
+        <h1>Nos vemos<br /><em>en la pista</em></h1>
+      </header>
+      <div className="com__body">
+        {failed && <div role="alert"><Notice tone="danger">{failed}</Notice></div>}
+        {state.posts.length === 0 && <p className="com__empty">Por ahora no hay avisos.</p>}
+        {activities.map((post) => (
+          <article key={post.id} className="com__event">
+            <div className="com__head">
+              <time className="com__date" dateTime={post.day!}>
+                <span>{part(post.day!, { weekday: "short" })}</span>
+                <strong>{part(post.day!, { day: "numeric" })}</strong>
+                <span>{part(post.day!, { month: "short" })}</span>
+              </time>
+              <h2>{post.title}</h2>
+            </div>
+            {post.body && <p>{post.body}</p>}
+            <div className="com__answer" role="group" aria-label={`¿Van a ${post.title}?`}>
               {([[true, "Vamos"], [false, "No podemos"]] as const).map(([going, label]) => (
-                <button key={label} className={`ag-button prt__big${post.going === going ? " ag-button--primary" : ""}`}
-                  aria-pressed={post.going === going} disabled={busy} onClick={() => void answer(post, going)}>
+                <button key={label} data-going={going} aria-pressed={post.going === going} disabled={busy} onClick={() => void answer(post, going)}>
                   {post.going === going && <Icon name="check" />}{label}
                 </button>
               ))}
             </div>
-          )}
-        </article>
-      ))}
-      <a className="ag-button prt__help" href={`/pagos#${link}`}>Mis pagos</a>
-      <a className="ag-button prt__help" href="/copa/ranking">Ranking de la Copa Trueno</a>
+          </article>
+        ))}
+        {news.length > 0 && <h2 className="com__title">Avisos <em>del club</em></h2>}
+        {news.map((post) => (
+          <article key={post.id} className="com__news">
+            <h3>{post.title}</h3>
+            {post.body && <p>{post.body}</p>}
+          </article>
+        ))}
+        <nav className="com__links">
+          <a href={`/pagos#${link}`}><Icon name="cash" />Mis pagos</a>
+          <a href="/copa/ranking"><Icon name="day" />Copa Trueno</a>
+        </nav>
+      </div>
     </main>
   );
 }
