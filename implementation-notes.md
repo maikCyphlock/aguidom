@@ -115,3 +115,21 @@ No probado: Cloudflare real (10 ms de CPU con muchos atletas), la impresión del
 ## Para publicar la prueba
 
 Desde la computadora de Maikol: `bun run cloudflare:publicar` (aplica la migración 0002 y publica).
+
+# Comunidad (rama feat/comunidad, 31 dic 2026)
+
+Pedido de Maikol: "crea un comunity.aguidom.com". No dijo qué debe tener; se tomó la lectura más segura.
+
+Qué hay: `/comunidad` (avisos y actividades, con "Vamos" / "No podemos"), pestaña "Avisos" del panel,
+migración `d1/migrations/0003_comunidad.sql`. Se entra con el mismo enlace personal de pagos.
+
+## Donde decidí sin preguntar
+
+1. **El subdominio es `comunidad.aguidom.com`** (el pedido decía "comunity"). Se cambia en `COMUNIDAD_HOST` de `wrangler.jsonc`.
+2. **No es un foro:** solo publica el club. Sin fotos, comentarios ni lista visible de familias (hay niños desde 5 años).
+3. **No publicado** y sin tocar DNS.
+
+De paso: el marcador de las pestañas del panel solo llegaba a la cuarta; ahora llega a la sexta.
+
+Probado: 70 pruebas, compilación de Cloudflare y recorrido en un Cloudflare local con datos inventados.
+No probado: el subdominio real.

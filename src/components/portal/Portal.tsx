@@ -169,6 +169,7 @@ export default function Portal() {
           </ul>
         </details>
       )}
+      <a className="ag-button prt__help" href={`/comunidad#${link}`}>Avisos del club</a>
       <a className="ag-button prt__help" href={CLUB_WHATSAPP}>¿Necesitas ayuda? Escríbenos</a>
 
       {photo && canPay && (

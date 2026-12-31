@@ -174,7 +174,7 @@ export async function submitAdminPayment(tx: Tx, a: SubmitArgs) {
 // El id de access_links es aleatorio y hace de llave: quien lo tiene ve y sube
 // pagos de esa familia y nada más.
 
-const familyOf = async (tx: Tx, link: unknown) => {
+export const familyOf = async (tx: Tx, link: unknown) => {
   const found = await tx.first<{ id: string; representative_id: string; last_used_at: string | null }>("select * from access_links where id = ? and revoked_at is null", link);
   // El panel muestra el día en que lo abrieron: basta anotarlo cada hora.
   if (found && (!found.last_used_at || Date.parse(found.last_used_at) < Date.now() - 36e5)) tx.update("access_links", found.id, { last_used_at: now() });

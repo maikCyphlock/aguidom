@@ -6,6 +6,7 @@ import { syncBinance } from "@/components/payments/binance";
 import { syncRates } from "@/components/payments/rates";
 import Athletes from "./Athletes";
 import Payments from "./Payments";
+import CommunityAdmin from "./Community";
 import CopaAdmin from "./Copa";
 import Crm from "./Crm";
 import SettingsView from "./Settings";
@@ -106,7 +107,7 @@ function PaymentsView() {
   );
 }
 
-type View = "payments" | "athletes" | "crm" | "copa" | "settings";
+type View = "payments" | "athletes" | "crm" | "community" | "copa" | "settings";
 type Toast = { text: string; undo?: Undo; reviewed?: string; tone?: "danger" };
 
 function Panel({ db, onSignOut }: { db: Backend; onSignOut: () => void }) {
@@ -175,7 +176,7 @@ function Panel({ db, onSignOut }: { db: Backend; onSignOut: () => void }) {
       <header className="adm-bar">
         <h1>Club Aguidom</h1>
         <Tabs label="Sección" value={view} onChange={setView} options={[
-          ["payments", "Pagos", count], ["athletes", "Atletas"], ["crm", "CRM", toWrite], ["copa", "Copa"], ["settings", "Ajustes"],
+          ["payments", "Pagos", count], ["athletes", "Atletas"], ["crm", "CRM", toWrite], ["community", "Avisos"], ["copa", "Copa"], ["settings", "Ajustes"],
         ]} />
         <button className="ag-button ag-button--plain" onClick={onSignOut}>Salir</button>
       </header>
@@ -192,6 +193,7 @@ function Panel({ db, onSignOut }: { db: Backend; onSignOut: () => void }) {
             {view === "payments" && <PaymentsView />}
             {view === "athletes" && <Athletes />}
             {view === "crm" && <Crm />}
+            {view === "community" && <CommunityAdmin />}
             {view === "copa" && <CopaAdmin />}
             {view === "settings" && <SettingsView />}
           </main>

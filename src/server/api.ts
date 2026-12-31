@@ -1,4 +1,5 @@
 import { isDay, today } from "./billing";
+import * as community from "./community";
 import * as copa from "./copa";
 import { type Database, type Row, RuleError, type Tx, change, errorCode } from "./d1";
 import * as people from "./people";
@@ -27,6 +28,7 @@ const EDITABLE: Record<string, { columns: string[]; add?: true; remove?: true; k
   message_templates: { columns: ["body", "meta_name"], key: "key" },
   discounts: { columns: ["subscription_id", "kind", "value", "reason", "starts_on", "ends_on"], add: true, remove: true },
   prospects: { columns: ["full_name", "phone", "athlete_name", "source_id", "notes"], add: true, remove: true },
+  community_posts: { columns: ["title", "body", "day"], add: true, remove: true },
   copa_config: { columns: ["name", "year", "points", "participation_points", "improvement_points"] },
   copa_rounds: { columns: ["name", "day", "venue", "position"], add: true, remove: true },
   copa_categories: { columns: ["name", "min_age", "max_age"], add: true, remove: true },
@@ -58,6 +60,7 @@ async function save(tx: Tx, a: Args) {
   if (!rule.add) denied();
   const id = rules.id();
   if (table === "prospects") Object.assign(row, { created_at: rules.now(), follow_up_on: today((await rules.loadSettings(tx)).timezone) });
+  if (table === "community_posts") Object.assign(row, { created_at: rules.now() });
   tx.insert(table, { id, ...row });
   return id;
 }
@@ -96,6 +99,7 @@ async function panel(tx: Tx) {
 const ADMIN: Record<string, Call> = {
   panel,
   save,
+  community_admin: community.adminView,
   copa_admin: copa.adminView,
   copa_add_athletes: copa.addAthletes,
   copa_set_results: copa.setResults,
@@ -150,6 +154,8 @@ const ADMIN: Record<string, Call> = {
 const PORTAL: Record<string, Call> = {
   portal_view: (tx, a) => rules.portalView(tx, a.p_link),
   portal_submit: rules.portalSubmit,
+  community_view: community.familyView,
+  community_answer: community.answer,
 };
 
 /** Lo que solo hace el servidor. Ninguna ruta lo expone por su nombre. */

@@ -139,9 +139,13 @@
   .ag-segmented { --n: 2; --i: 0; position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 3px; border-radius: var(--radius); background: hsl(var(--muted)); }
   .ag-segmented:has(> :nth-child(3)) { --n: 3; }
   .ag-segmented:has(> :nth-child(4)) { --n: 4; }
+  .ag-segmented:has(> :nth-child(5)) { --n: 5; }
+  .ag-segmented:has(> :nth-child(6)) { --n: 6; }
   .ag-segmented:has(> :nth-child(2) :checked) { --i: 1; }
   .ag-segmented:has(> :nth-child(3) :checked) { --i: 2; }
   .ag-segmented:has(> :nth-child(4) :checked) { --i: 3; }
+  .ag-segmented:has(> :nth-child(5) :checked) { --i: 4; }
+  .ag-segmented:has(> :nth-child(6) :checked) { --i: 5; }
   .ag-segmented::before {
     content: ""; position: absolute; inset-block: 3px; inset-inline-start: 3px; inline-size: calc((100% - 6px) / var(--n));
     border-radius: calc(var(--radius) - 3px); background: hsl(var(--card)); box-shadow: var(--shadow-sm);

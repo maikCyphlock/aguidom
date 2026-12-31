@@ -16,7 +16,7 @@ import * as whatsapp from "./src/app/api/whatsapp/route";
 import * as archivo from "./src/app/api/whatsapp/archivo/route";
 import * as enviar from "./src/app/api/whatsapp/enviar/route";
 
-type Env = { ASSETS: { fetch: (request: Request) => Promise<Response> } };
+type Env = { ASSETS: { fetch: (request: Request) => Promise<Response> }; COMUNIDAD_HOST?: string };
 type Handler = (request: Request) => Response | Promise<Response>;
 
 const ROUTES: Record<string, Record<string, unknown>> = {
@@ -27,7 +27,11 @@ const READY = new Set<string>(pages);
 
 const worker = {
   async fetch(request: Request, env: Env, ctx: unknown): Promise<Response> {
-    const { pathname, origin, search } = new URL(request.url);
+    const { pathname, origin, search, hostname } = new URL(request.url);
+    // El subdominio de la comunidad abre directo en ella. El nombre está en wrangler.jsonc.
+    if (pathname === "/" && hostname === env.COMUNIDAD_HOST && READY.has("/comunidad")) {
+      return env.ASSETS.fetch(new Request(`${origin}/_paginas/comunidad`, request));
+    }
     // Al tocar un enlace Next pide aquí otra cosa (RSC). Recibe la página y la abre completa.
     if ((request.method === "GET" || request.method === "HEAD") && !/^\/(api|_next|cdn-cgi)\//.test(pathname)) {
       const path = pathname.replace(/\/+$/, "") || "/";
