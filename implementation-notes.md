@@ -75,5 +75,8 @@ Publicado como prueba el 27-dic-2026 en https://aguidom.azdev.workers.dev, sin s
 
 ## Pendiente
 
+- WhatsApp en Cloudflare (pedido por Maikol el 2-ene-2027): ya está `WHATSAPP_PHONE_NUMBER_ID`. Faltan `WHATSAPP_TOKEN` (fijo), `WHATSAPP_APP_SECRET` y `WHATSAPP_VERIFY_TOKEN`, que pone Maikol, y después cambiar el webhook en Meta a `/api/whatsapp`. Las conversaciones de AWS no se copiaron; se le preguntó si las quiere.
+- Binance en Cloudflare: falta `BINANCE_PUENTE_CLAVE`.
+
 - Probar con una clave real y un pago real: hasta ahora todo es con datos inventados, incluida la conciliación completa en un Cloudflare local.
 - La especificación TLA+ (rama `feat/especificacion-tla`) no incluye esta conciliación ni el paso a D1.
